@@ -11,4 +11,11 @@
    5. 2B. Motor de IA Local:
    6. 3C. Framework de Agentes (O Orquestrador);
    7. 4D. Banco de Dados e Memória
-   8. 5E. Interface Visual
+   8. 5E. Interface Visual.
+
+   ## RESPOSTAS ÁS QUESTÕES INICIAIS.
+   1. O **MVP** segue as seguintes características; A estrutura da interface; Opções onde poderemos alterar os argumentos utilizados pelo KoboldCPP para termos controle; Ter um arquivo onde a I.A vai salvar a cada turno a memória atualizada do contexto para que quando a janela dentro do programa se estourar, ela possa recordar de momentos passados utilizando o arquivo de memória do chat. E a primeira missão que a IA vai cumprir sozinha, vai ser a de criar, editar e mover arquivos.
+   2. Mapeamento de Hardware; Desenvolvedor Jujake conta com Hardware 16GB RAM 2400MHZ, RX 6600 8VRAM, AMD RYZEN 5500X3D. Desenvolvedor Hamgái conta com Hardware 16GB 2400MHZ, GTX 1060 6GB, Core i5 3470.
+   2.1 IA Local base a ser utilizada no projeto pelo Hamgai será a Qwen3-4B-Instruct-2507-Q5_K_M 2.8GB. E para o Desenvolvedor Jujake Qwen3.5-4B-Q5_K_M 2.92GB
+   3. KoboldCPP atualizado para o Desenvolvedor Jujake. Koboldcpp_oldpc (NOAVX2) para Desenvolvedor Hamgái. Ambos rodando Vulkan.
+   4. Stack de Desenvolvimento C# + .NET 9 - sendo utilizada pela proximidade às ferramentas do Windows, automação e nativa, integração nativo ONNX e .exe + PowerShell e comunicação simples com o KoboldCPP.
