@@ -1,5 +1,7 @@
+@implements IDisposable
+@inject KoboldEngineService Engine
+
 <section class="glass-card shimmer-track bh-panel-wide" aria-labelledby="heading-telemetria">
-    <!-- Banner Superior do Card -->
     <div class="bh-panel-header">
         <div style="display: flex; align-items: center; gap: 1rem;">
             <div class="bh-brand-badge" aria-hidden="true">
@@ -10,248 +12,143 @@
             <div>
                 <div class="bh-title-row">
                     <h2 id="heading-telemetria" tabindex="-1" class="bh-panel-title bh-heading-focus">
-                        Qwen3-4B-Instruct (GGUF)
+                        @DisplayModelTitle
                     </h2>
-                    <span class="bh-tag bh-tag-purple">Q5_K_M</span>
-                    <span class="bh-tag bh-tag-emerald">
-                        <span class="bh-status-dot" style="width: 0.4rem; height: 0.4rem;" aria-hidden="true"></span>
-                        STANDBY / LOCAL
+                    <span class="bh-tag bh-tag-purple">Backend @Engine.Settings.Cli.Backend</span>
+                    <span class="bh-tag @(IsActive ? "bh-tag-emerald" : "bh-tag-stone")">
+                        <span class="bh-status-dot" style="width: 0.4rem; height: 0.4rem; background-color: @(IsActive ? "#10b981" : "#a8a29e");" aria-hidden="true"></span>
+                        @(IsActive ? $"ONLINE {(Engine.DetectedVersion is not null ? $"v{Engine.DetectedVersion}" : "")}" : "STANDBY / LOCAL")
                     </span>
                 </div>
                 <p class="bh-subtitle-mono">
                     <span>Engine: KoboldCpp</span>
                     <span class="bh-sep">•</span>
-                    <span>Backend: Vulkan</span>
+                    <span>Contexto: @(Engine.TrueMaxContextRemote ?? Engine.Settings.Cli.ContextSize) tokens</span>
                     <span class="bh-sep">•</span>
-                    <span>ContextShift</span>
-                    <span class="bh-sep">•</span>
-                    <span style="color: #059669; font-weight: 600;">Layout de Referência (Aguardando Sensores)</span>
+                    <span>@(Engine.Settings.Cli.ContextShifting ? "ContextShift ON" : "ContextShift OFF")</span>
                 </p>
             </div>
         </div>
 
         <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
+            <button type="button" class="bh-btn bh-btn-secondary" @onclick="RefreshAsync">
+                ↻ Atualizar Sensores
+            </button>
             <button type="button" class="bh-btn bh-btn-secondary" @onclick="() => OnNavigate.InvokeAsync(StudioView.Konfig)">
-                <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
-                </svg>
-                <span>Ajustar Konfig</span>
+                Ajustar Konfig [K]
             </button>
             <button type="button" class="bh-btn bh-btn-primary" @onclick="() => OnNavigate.InvokeAsync(StudioView.Chat)">
-                <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
-                </svg>
-                <span>Abrir Chat [C]</span>
+                Abrir Chat [C]
             </button>
         </div>
     </div>
 
-    <!-- Grid Principal de 4 Cards de Métricas -->
     <div class="bh-metrics-grid">
-        <!-- Card 1: Throughput -->
         <div class="glass-subcard bh-metric-card">
             <div class="bh-metric-top">
-                <span class="bh-metric-label">
-                    <svg width="14" height="14" style="color: #7c3aed;" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
-                    </svg>
-                    THROUGHPUT
-                </span>
+                <span class="bh-metric-label">THROUGHPUT</span>
                 <span class="bh-tag bh-tag-purple">/api/extra/perf</span>
             </div>
             <div class="bh-metric-value-row">
-                <span class="bh-metric-value">--.-</span>
+                <span class="bh-metric-value">@(Engine.LastTokensPerSec?.ToString("0.0") ?? "--.-")</span>
                 <span class="bh-metric-unit">tok/s</span>
             </div>
-            <div>
-                <svg style="width: 100%; height: 2rem; overflow: visible;" viewBox="0 0 100 25" preserveAspectRatio="none" aria-hidden="true">
-                    <defs>
-                        <linearGradient id="sparkGrad" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stop-color="#8b5cf6" stop-opacity="0.35" />
-                            <stop offset="100%" stop-color="#8b5cf6" stop-opacity="0.0" />
-                        </linearGradient>
-                    </defs>
-                    <path d="M0,18 Q15,10 30,14 T60,7 T80,12 T100,8 L100,25 L0,25 Z" fill="url(#sparkGrad)" />
-                    <path d="M0,18 Q15,10 30,14 T60,7 T80,12 T100,8" fill="none" stroke="#8b5cf6" stroke-width="2" stroke-linecap="round" />
-                </svg>
-                <div style="display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 0.625rem; color: var(--ink-faint); margin-top: 0.25rem;">
-                    <span>Histórico</span>
-                    <span>Aguardando motor</span>
-                    <span>Agora</span>
-                </div>
+            <div style="font-family: var(--font-mono); font-size: 0.68rem; color: var(--ink-muted);">
+                @(IsActive ? "Conectado ao motor local" : "Aguardando geração")
             </div>
         </div>
 
-        <!-- Card 2: VRAM -->
         <div class="glass-subcard bh-metric-card">
             <div class="bh-metric-top">
-                <span class="bh-metric-label">
-                    <svg width="14" height="14" style="color: #4f46e5;" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z" />
-                    </svg>
-                    VRAM ESTIMADA
-                </span>
-                <span class="bh-tag bh-tag-purple">Q5_K_M</span>
+                <span class="bh-metric-label">GPU OFFLOAD</span>
+                <span class="bh-tag bh-tag-purple">--gpulayers</span>
             </div>
             <div class="bh-metric-value-row">
-                <span class="bh-metric-value">~2.8</span>
-                <span class="bh-metric-unit">/ 6.0 GB</span>
+                <span class="bh-metric-value">@(Engine.Settings.Cli.Autofit ? "FIT" : Engine.Settings.Cli.GpuLayers < 0 ? "AUTO" : Engine.Settings.Cli.GpuLayers.ToString())</span>
+                <span class="bh-metric-unit">layers</span>
             </div>
-            <div>
-                <div class="bh-bar-track">
-                    <div style="width: 47%; background: linear-gradient(90deg, #8b5cf6, #4f46e5);"></div>
-                    <div style="width: 13%; background: #22d3ee;"></div>
-                </div>
-                <div style="display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 0.625rem; color: var(--ink-muted); margin-top: 0.45rem;">
-                    <span>Pesos: ~2.8 GB</span>
-                    <span>KV Cache</span>
-                    <span>Livre</span>
-                </div>
+            <div style="font-family: var(--font-mono); font-size: 0.68rem; color: var(--ink-muted);">
+                KV Cache: @QuantKvLabel
             </div>
         </div>
 
-        <!-- Card 3: Latência Prompt -->
         <div class="glass-subcard bh-metric-card">
             <div class="bh-metric-top">
-                <span class="bh-metric-label">
-                    <svg width="14" height="14" style="color: #0891b2;" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
-                    PROMPT EVAL
-                </span>
-                <span class="bh-tag bh-tag-cyan">BLAS / Vulkan</span>
+                <span class="bh-metric-label">PROMPT EVAL</span>
+                <span class="bh-tag bh-tag-cyan">Batch @Engine.Settings.Cli.BatchSize</span>
             </div>
             <div class="bh-metric-value-row">
-                <span class="bh-metric-value">--</span>
+                <span class="bh-metric-value">@(Engine.LastPromptEvalMs?.ToString("0") ?? "--")</span>
                 <span class="bh-metric-unit">ms</span>
             </div>
-            <div style="display: flex; flex-direction: column; gap: 0.35rem; font-family: var(--font-mono); font-size: 0.6875rem;">
-                <div style="display: flex; justify-content: space-between;">
-                    <span style="color: var(--ink-muted);">Batch Size:</span>
-                    <span style="font-weight: 600;">512 tokens</span>
-                </div>
-                <div class="bh-bar-track bh-bar-track-thin">
-                    <div style="width: 32%; background: #06b6d4;"></div>
-                </div>
+            <div style="font-family: var(--font-mono); font-size: 0.68rem; color: var(--ink-muted);">
+                Flash Attention: @(Engine.Settings.Cli.FlashAttention ? "Ativo" : "Desativado")
             </div>
         </div>
 
-        <!-- Card 4: Contexto & Memória -->
         <div class="glass-subcard bh-metric-card">
             <div class="bh-metric-top">
-                <span class="bh-metric-label">
-                    <svg width="14" height="14" style="color: #db2777;" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4" />
-                    </svg>
-                    MEMÓRIA DO TURNO
-                </span>
-                <span class="bh-tag bh-tag-emerald">MVP</span>
+                <span class="bh-metric-label">TURNOS DE SESSÃO</span>
+                <span class="bh-tag bh-tag-emerald">Tempo Real</span>
             </div>
             <div class="bh-metric-value-row">
-                <span class="bh-metric-value">0</span>
-                <span class="bh-metric-unit">turnos salvos</span>
+                <span class="bh-metric-value">@Engine.SavedTurnsCount</span>
+                <span class="bh-metric-unit">turnos</span>
             </div>
-            <div style="display: flex; flex-direction: column; gap: 0.35rem; font-family: var(--font-mono); font-size: 0.6875rem;">
-                <div style="display: flex; justify-content: space-between;">
-                    <span style="color: var(--ink-muted);">Persistência:</span>
-                    <span style="font-weight: 600;">Arquivo Local</span>
-                </div>
-                <div class="bh-bar-track bh-bar-track-thin">
-                    <div style="width: 18%; background: linear-gradient(90deg, #10b981, #8b5cf6);"></div>
-                </div>
+            <div style="font-family: var(--font-mono); font-size: 0.68rem; color: var(--ink-muted);">
+                Temp @Engine.Settings.Samplers.Temperature.ToString("0.00") • Top-P @Engine.Settings.Samplers.TopP.ToString("0.00")
             </div>
         </div>
     </div>
 
-    <!-- Linha Secundária Dividida (5 Cols / 7 Cols) -->
-    <div class="bh-split-grid">
-        <!-- Sub-painel Esquerdo: Arquitetura de Memória & Contexto -->
-        <div class="glass-subcard" style="padding: 1.25rem;">
-            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem;">
-                <span style="font-family: var(--font-mono); font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;">
-                    Arquitetura de Memória &amp; Contexto
-                </span>
-                <span class="bh-tag bh-tag-emerald">context_shift</span>
-            </div>
-
-            <div style="display: flex; flex-direction: column; gap: 0.95rem;">
-                <div>
-                    <div style="display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 0.72rem; margin-bottom: 0.35rem;">
-                        <span style="color: var(--ink-secondary);">Janela de Contexto Configurada</span>
-                        <span style="font-weight: 700;">0 / 4,096 tokens</span>
-                    </div>
-                    <div class="bh-bar-track bh-bar-track-thin">
-                        <div style="width: 8%; background: linear-gradient(90deg, #8b5cf6, #06b6d4);"></div>
-                    </div>
-                </div>
-
-                <div class="bh-mini-box-grid">
-                    <div class="bh-mini-box">
-                        <div style="font-family: var(--font-mono); font-size: 0.625rem; color: var(--ink-faint); text-transform: uppercase;">GPU Offload</div>
-                        <div style="font-family: var(--font-mono); font-size: 0.92rem; font-weight: 700; margin-top: 0.2rem;">Autofit (-1)</div>
-                        <div style="font-family: var(--font-mono); font-size: 0.625rem; color: #059669; margin-top: 0.2rem;">Vulkan Acelerado</div>
-                    </div>
-                    <div class="bh-mini-box">
-                        <div style="font-family: var(--font-mono); font-size: 0.625rem; color: var(--ink-faint); text-transform: uppercase;">Flash Attention</div>
-                        <div style="font-family: var(--font-mono); font-size: 0.92rem; font-weight: 700; margin-top: 0.2rem;">Padrão Ativo</div>
-                        <div style="font-family: var(--font-mono); font-size: 0.625rem; color: #7c3aed; margin-top: 0.2rem;">KV Otimizado</div>
-                    </div>
-                </div>
-
-                <div style="display: flex; align-items: center; justify-content: space-between; padding-top: 0.65rem; border-top: 1px solid rgba(28, 25, 23, 0.05); font-family: var(--font-mono); font-size: 0.72rem;">
-                    <span style="color: var(--ink-muted);">Endpoint HTTP:</span>
-                    <span class="bh-code-inline">http://localhost:5001/api</span>
-                    <span style="color: var(--ink-muted);">Standby</span>
-                </div>
-            </div>
+    <div class="glass-subcard" style="padding: 1.15rem;">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.5rem;">
+            <span style="font-family: var(--font-mono); font-size: 0.72rem; font-weight: 700; text-transform: uppercase;">
+                Linha de Comando Sincronizada com a Aba Konfig
+            </span>
+            <span class="bh-code-inline">@Engine.GetBaseEndpointUrl()/api</span>
         </div>
-
-        <!-- Sub-painel Direito: Escopo de Missões / Sessões -->
-        <div class="glass-subcard" style="padding: 1.25rem; display: flex; flex-direction: column; justify-content: space-between;">
-            <div>
-                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.85rem;">
-                    <span style="font-family: var(--font-mono); font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;">
-                         Capacidades Previstas do MVP
-                    </span>
-                    <span style="font-family: var(--font-mono); font-size: 0.68rem; color: var(--ink-faint);">Design System Ativo</span>
-                </div>
-
-                <div style="display: flex; flex-direction: column; gap: 0.6rem;">
-                    <div class="bh-session-item">
-                        <div style="display: flex; align-items: center; gap: 0.7rem;">
-                            <span class="pill-dot" style="background-color: #8b5cf6;" aria-hidden="true"></span>
-                            <div>
-                                <div style="font-size: 0.78rem; font-weight: 600; color: var(--ink-primary);">Operações Autônomas de Arquivos (Criar, Editar e Mover)</div>
-                                <div style="font-family: var(--font-mono); font-size: 0.65rem; color: var(--ink-muted); margin-top: 0.15rem;">Primeira missão do agente • Execução local supervisionada</div>
-                            </div>
-                        </div>
-                        <button type="button" class="bh-ghost-btn" @onclick="() => OnNavigate.InvokeAsync(StudioView.Chat)">Abrir →</button>
-                    </div>
-
-                    <div class="bh-session-item">
-                        <div style="display: flex; align-items: center; gap: 0.7rem;">
-                            <span class="pill-dot" style="background-color: #06b6d4;" aria-hidden="true"></span>
-                            <div>
-                                <div style="font-size: 0.78rem; font-weight: 600; color: var(--ink-primary);">Persistência de Memória a Cada Turno</div>
-                                <div style="font-family: var(--font-mono); font-size: 0.65rem; color: var(--ink-muted); margin-top: 0.15rem;">Continuidade automática além do limite da janela de contexto</div>
-                            </div>
-                        </div>
-                        <button type="button" class="bh-ghost-btn" @onclick="() => OnNavigate.InvokeAsync(StudioView.Konfig)">Konfig →</button>
-                    </div>
-                </div>
-            </div>
-
-            <div style="margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid rgba(28, 25, 23, 0.05); display: flex; align-items: center; justify-content: space-between;">
-                <span style="font-size: 0.76rem; color: var(--ink-muted);">Os indicadores definitivos de telemetria serão definidos na etapa correspondente.</span>
-                <button type="button" class="bh-ghost-btn" style="color: #6d28d9;" @onclick="() => OnNavigate.InvokeAsync(StudioView.Entry)">
-                    ← Tela de Entrada
-                </button>
-            </div>
-        </div>
+        <pre class="bh-code-block" style="margin-top: 0.4rem;">@Engine.BuildCliCommandPreview()</pre>
     </div>
 </section>
 
 @code {
     [Parameter]
     public EventCallback<StudioView> OnNavigate { get; set; }
+
+    private bool IsActive =>
+        Engine.RunState == EngineRunState.Running || Engine.RunState == EngineRunState.ExternalServer;
+
+    private string DisplayModelTitle =>
+        !string.IsNullOrWhiteSpace(Engine.LoadedModelRemote)
+            ? Engine.LoadedModelRemote!
+            : !string.IsNullOrWhiteSpace(Engine.Settings.Cli.ModelPath)
+                ? System.IO.Path.GetFileName(Engine.Settings.Cli.ModelPath)
+                : "KoboldCpp Studio Local";
+
+    private string QuantKvLabel => Engine.Settings.Cli.QuantKv switch
+    {
+        1 => "Q8",
+        2 => "Q4",
+        3 => "BF16",
+        _ => "F16"
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        Engine.OnStateChanged += HandleStateChanged;
+        await Engine.ProbeServerAsync();
+    }
+
+    private async Task RefreshAsync()
+    {
+        await Engine.ProbeServerAsync();
+    }
+
+    private void HandleStateChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Engine.OnStateChanged -= HandleStateChanged;
+    }
 }

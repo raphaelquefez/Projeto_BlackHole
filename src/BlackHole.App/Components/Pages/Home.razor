@@ -1,6 +1,7 @@
 @page "/"
 @implements IAsyncDisposable
 @inject IJSRuntime JS
+@inject KoboldEngineService Engine
 
 <div class="bh-shell">
     <!-- Ambient Moving Cosmic Galaxy Gradients -->
@@ -15,15 +16,15 @@
     <header class="bh-topbar">
         <div class="bh-topbar-left">
             <span class="bh-status-dot-wrap" aria-hidden="true">
-                <span class="bh-status-dot"></span>
+                <span class="bh-status-dot" style="background-color: @(IsEngineOnline ? "#10b981" : "#f59e0b");"></span>
                 <span class="bh-status-halo pulse-indicator"></span>
             </span>
             <div class="bh-meta-mono">
                 <span class="bh-meta-strong">BlackHole Studio</span>
                 <span class="bh-sep">•</span>
-                <span>Motor: KoboldCpp</span>
+                <span>Motor: KoboldCpp @(IsEngineOnline ? "(Online)" : "(Standby)")</span>
                 <span class="bh-sep">•</span>
-                <span class="bh-meta-accent">Backend Vulkan</span>
+                <span class="bh-meta-accent">Backend @Engine.Settings.Cli.Backend</span>
             </div>
         </div>
 
@@ -158,6 +159,16 @@
     private string? _toastMessage;
     private CancellationTokenSource? _toastCts;
 
+    private bool IsEngineOnline =>
+        Engine.RunState == EngineRunState.Running || Engine.RunState == EngineRunState.ExternalServer;
+
+    protected override void OnInitialized()
+    {
+        Engine.OnStateChanged += OnEngineChanged;
+    }
+
+    private void OnEngineChanged() => _ = InvokeAsync(StateHasChanged);
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
@@ -223,6 +234,7 @@
 
     public async ValueTask DisposeAsync()
     {
+        Engine.OnStateChanged -= OnEngineChanged;
         _toastCts?.Cancel();
         _toastCts?.Dispose();
 

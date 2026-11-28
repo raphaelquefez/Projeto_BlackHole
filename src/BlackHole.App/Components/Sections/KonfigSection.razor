@@ -1,92 +1,2094 @@
-<section class="glass-card shimmer-track bh-panel-medium" aria-labelledby="heading-konfig">
-    <div class="bh-panel-header">
+@implements IAsyncDisposable
+@inject KoboldEngineService Engine
+@inject NativeDialogService Dialogs
+@inject IJSRuntime JS
+
+<section class="glass-card bh-konfig-shell"
+         data-konfig-carousel
+         aria-roledescription="carousel"
+         aria-labelledby="heading-konfig">
+
+    <!-- Cabeçalho Principal + Controle Direto do Motor KoboldCpp -->
+    <div class="bh-panel-header" style="margin-bottom: 0.85rem; padding-bottom: 0.85rem;">
         <div>
             <div class="bh-title-row">
                 <h2 id="heading-konfig" tabindex="-1" class="bh-panel-title bh-heading-focus">
-                    Parâmetros do Modelo &amp; KoboldCpp
+                    Configurações do Motor KoboldCpp
                 </h2>
-                <span class="bh-tag bh-tag-purple">Perfil Local</span>
+
+                @if (Engine.RunState == EngineRunState.Running)
+                {
+                    <span class="bh-tag bh-tag-emerald">ONLINE • PID @Engine.ProcessId</span>
+                }
+                else if (Engine.RunState == EngineRunState.Starting)
+                {
+                    <span class="bh-tag bh-tag-cyan">INICIALIZANDO...</span>
+                }
+                else if (Engine.RunState == EngineRunState.ExternalServer)
+                {
+                    <span class="bh-tag bh-tag-emerald">EXTERNO ATIVO</span>
+                }
+                else
+                {
+                    <span class="bh-tag bh-tag-stone">MOTOR PARADO</span>
+                }
+
+                @if (Engine.NeedsRestart)
+                {
+                    <span class="bh-tag" style="background: #fef3c7; color: #92400e; border: 1px solid #f59e0b;">
+                        🔄 Reinício pendente p/ flags CLI
+                    </span>
+                }
             </div>
+
             <p class="bh-subtitle-mono">
-                <span>Controle de argumentos de inicialização e inferência GGUF</span>
+                <span>Página @(_currentSlide + 1) de @Slides.Length: <strong>@Slides[_currentSlide].Title</strong></span>
+                <span class="bh-sep">•</span>
+                <span>@Slides[_currentSlide].ScopeBadge</span>
             </p>
         </div>
 
+        <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+            <button type="button" class="bh-btn bh-btn-secondary" @onclick="ToggleInspector">
+                @(_showInspector ? "Ocultar Console CLI/JSON" : "Ver CLI / Logs")
+            </button>
+
+            <button type="button" class="bh-btn bh-btn-secondary" @onclick="HandleSaveProfileAsync">
+                Salvar Perfil
+            </button>
+
+            @if (Engine.RunState == EngineRunState.Running || Engine.RunState == EngineRunState.Starting)
+            {
+                <button type="button" class="bh-btn bh-btn-secondary" style="color: #b91c1c; border-color: rgba(185, 28, 28, 0.3);" @onclick="HandleStopEngineAsync">
+                    Parar Motor ■
+                </button>
+            }
+
+            <button type="button"
+                    class="bh-btn bh-btn-primary"
+                    disabled="@_isBusy"
+                    @onclick="HandleStartOrRestartEngineAsync">
+                @if (_isBusy)
+                {
+                    <span>Inicializando...</span>
+                }
+                else if (Engine.RunState == EngineRunState.Running)
+                {
+                    <span>🔄 Reiniciar KoboldCpp</span>
+                }
+                else
+                {
+                    <span>▶ Inicializar KoboldCpp</span>
+                }
+            </button>
+        </div>
+    </div>
+
+    @if (Cli.HasConfigPresetLock && _currentSlide != 1)
+    {
+        <div class="bh-alert-banner bh-alert-warn" style="margin-bottom: 0.75rem;">
+            <span>
+                <strong>Trava --config ativa:</strong> O arquivo <code>@Cli.ConfigPresetPath</code> está selecionado e faz o KoboldCpp ignorar as demais flags CLI ao iniciar.
+            </span>
+            <button type="button" class="bh-preset-chip" @onclick="ClearConfigPreset">Limpar --config</button>
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(Engine.LastError))
+    {
+        <div class="bh-alert-banner bh-alert-error" role="alert" style="margin-bottom: 0.75rem;">
+            <span>@Engine.LastError</span>
+        </div>
+    }
+
+    <!-- Anúncio acessível de mudança de página -->
+    <p class="visually-hidden" role="status" aria-live="polite">@_liveSlideAnnouncement</p>
+
+    <!-- =========================================================================
+         TRILHA ROLÁVEL HORIZONTAL (6 PÁGINAS CONECTADAS AO KOBOLDCPP)
+         ========================================================================= -->
+    <div id="konfig-carousel-track"
+         class="bh-konfig-carousel-track"
+         tabindex="0"
+         role="group"
+         aria-label="Seções de configuração do KoboldCpp">
+
+        <!-- =====================================================================
+             PÁGINA 1 (Sub-aba 2): MODELO PRINCIPAL E LAUNCHER (🔄 CLI) + UTILITÁRIOS
+             ===================================================================== -->
+        <div class="bh-konfig-slide" role="group" aria-roledescription="slide" aria-label="1 de 6 — Modelo Principal e Launcher">
+            <div class="bh-slide-banner">
+                <div class="bh-title-row">
+                    <span class="bh-tag bh-tag-purple">Página 1 / 6</span>
+                    <strong style="font-size: 0.88rem;">Modelo Principal e Launcher</strong>
+                    <span class="bh-flag-pill">🔄 Inicialização (CLI Flags)</span>
+                </div>
+                <div class="bh-chip-row">
+                    <button type="button" class="bh-preset-chip" @onclick="ApplyPresetJujake">Preset Jujake (RX 6600 • Vulkan)</button>
+                    <button type="button" class="bh-preset-chip" @onclick="ApplyPresetHamgai">Preset Hamgái (GTX 1060 • OldPC Vulkan)</button>
+                    <button type="button" class="bh-preset-chip" @onclick="RefreshWorkspaceFiles">↻ Re-escanear Pastas</button>
+                </div>
+            </div>
+
+            <div class="bh-konfig-slide-body bh-scroll">
+                <fieldset class="bh-fieldset">
+                    <legend class="bh-legend">Executável &amp; Carregamento de Pesos</legend>
+                    <div class="bh-form-grid">
+                        <!-- Executável do KoboldCpp -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="input-exe-path">
+                                <span>Executável do Motor (Engine/)</span>
+                                <span class="bh-flag-pill">.exe</span>
+                            </label>
+                            <div class="bh-input-row">
+                                <input id="input-exe-path"
+                                       type="text"
+                                       class="bh-input"
+                                       list="datalist-executables"
+                                       autocorrect="off" autocapitalize="none" spellcheck="false"
+                                       @bind="Cli.ExecutablePath" />
+                                <button type="button" class="bh-btn bh-btn-secondary" @onclick="BrowseExecutableAsync">Procurar</button>
+                            </div>
+                            <datalist id="datalist-executables">
+                                @foreach (var exe in _detectedExecutables)
+                                {
+                                    <option value="@exe"></option>
+                                }
+                            </datalist>
+                            <span class="bh-field-hint">Suporta <code>koboldcpp.exe</code> ou <code>koboldcpp_oldpc.exe</code> dentro de <code>Engine/</code>.</span>
+                        </div>
+
+                        <!-- Modelo Principal (--model) -->
+                        <div class="bh-field @(Cli.NoModel || Cli.HasConfigPresetLock ? "bh-field-dimmed" : "")">
+                            <label class="bh-label" for="input-model-path">
+                                <span>Modelo Principal</span>
+                                <span class="bh-flag-pill">--model</span>
+                            </label>
+                            <div class="bh-input-row">
+                                <input id="input-model-path"
+                                       type="text"
+                                       class="bh-input"
+                                       list="datalist-models"
+                                       disabled="@(Cli.NoModel || Cli.HasConfigPresetLock)"
+                                       placeholder="Models\Qwen3-4B-Instruct-2507-Q5_K_M.gguf ou URL"
+                                       autocorrect="off" autocapitalize="none" spellcheck="false"
+                                       @bind="Cli.ModelPath" />
+                                <button type="button"
+                                        class="bh-btn bh-btn-secondary"
+                                        disabled="@(Cli.NoModel || Cli.HasConfigPresetLock)"
+                                        @onclick="BrowseModelAsync">
+                                    Arquivo
+                                </button>
+                            </div>
+                            <datalist id="datalist-models">
+                                @foreach (var m in _detectedModels)
+                                {
+                                    <option value="@m"></option>
+                                }
+                            </datalist>
+                            <span class="bh-field-hint">
+                                @(_detectedModels.Count > 0
+                                    ? $"{_detectedModels.Count} modelo(s) detectado(s) em Models/. Aceita múltiplos caminhos se URLs."
+                                    : "Pasta Models/ pronta para receber arquivos .gguf / .bin (ou informe URL direta).")
+                            </span>
+                        </div>
+
+                        <!-- Config Preset (--config) -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="input-config-preset">
+                                <span>Config Preset (.kcpps / .kcppt)</span>
+                                <span class="bh-flag-pill">--config</span>
+                            </label>
+                            <div class="bh-input-row">
+                                <input id="input-config-preset"
+                                       type="text"
+                                       class="bh-input"
+                                       placeholder="Opcional — trava demais flags CLI se preenchido"
+                                       autocorrect="off" autocapitalize="none" spellcheck="false"
+                                       @bind="Cli.ConfigPresetPath" />
+                                <button type="button" class="bh-btn bh-btn-secondary" @onclick="BrowseConfigPresetAsync">Arquivo</button>
+                                @if (Cli.HasConfigPresetLock)
+                                {
+                                    <button type="button" class="bh-btn bh-btn-secondary" @onclick="ClearConfigPreset">✕</button>
+                                }
+                            </div>
+                            <span class="bh-field-hint"><strong>Trava:</strong> Quando preenchido, o KoboldCpp carrega o arquivo <code>.kcpps</code> e ignora as outras flags CLI.</span>
+                        </div>
+
+                        <!-- Pasta Downloads (--downloaddir) -->
+                        <div class="bh-field @(Cli.HasConfigPresetLock ? "bh-field-dimmed" : "")">
+                            <label class="bh-label" for="input-download-dir">
+                                <span>Pasta Downloads</span>
+                                <span class="bh-flag-pill">--downloaddir</span>
+                            </label>
+                            <div class="bh-input-row">
+                                <input id="input-download-dir"
+                                       type="text"
+                                       class="bh-input"
+                                       disabled="@Cli.HasConfigPresetLock"
+                                       placeholder="Padrão: diretório de execução / Models"
+                                       autocorrect="off" autocapitalize="none" spellcheck="false"
+                                       @bind="Cli.DownloadDir" />
+                                <button type="button" class="bh-btn bh-btn-secondary" disabled="@Cli.HasConfigPresetLock" @onclick="BrowseDownloadDirAsync">Pasta</button>
+                            </div>
+                            <span class="bh-field-hint">Destino local para modelos baixados automaticamente via URL.</span>
+                        </div>
+                    </div>
+                </fieldset>
+
+                <fieldset class="bh-fieldset">
+                    <legend class="bh-legend">Comportamento do Launcher</legend>
+                    <div class="bh-form-grid-3">
+                        <div class="bh-toggle-card">
+                            <div>
+                                <label class="bh-label" for="sw-nomodel">Sem Modelo (UI Only)</label>
+                                <div class="bh-field-hint"><code>--nomodel</code> • Sobe sem carregar pesos</div>
+                            </div>
+                            <input id="sw-nomodel" type="checkbox" role="switch" class="bh-switch" disabled="@Cli.HasConfigPresetLock" @bind="Cli.NoModel" @bind:after="SyncCliRules" />
+                        </div>
+
+                        <div class="bh-toggle-card">
+                            <div>
+                                <label class="bh-label" for="sw-skiplauncher">Ocultar Launcher</label>
+                                <div class="bh-field-hint"><code>--skiplauncher</code> • Oculta Tkinter nativo</div>
+                            </div>
+                            <input id="sw-skiplauncher" type="checkbox" role="switch" class="bh-switch" @bind="Cli.SkipLauncher" @bind:after="SyncCliRules" />
+                        </div>
+
+                        <div class="bh-toggle-card @(Cli.SkipLauncher ? "bh-field-dimmed" : "")">
+                            <div>
+                                <label class="bh-label" for="sw-showgui">Mostrar GUI Launcher</label>
+                                <div class="bh-field-hint"><code>--showgui</code> • Ignorado se Ocultar = ON</div>
+                            </div>
+                            <input id="sw-showgui" type="checkbox" role="switch" class="bh-switch" disabled="@Cli.SkipLauncher" @bind="Cli.ShowGui" />
+                        </div>
+
+                        <div class="bh-toggle-card">
+                            <div>
+                                <label class="bh-label" for="sw-launch">Abrir Navegador</label>
+                                <div class="bh-field-hint"><code>--launch</code> • Abre Kobold Lite ao iniciar</div>
+                            </div>
+                            <input id="sw-launch" type="checkbox" role="switch" class="bh-switch" disabled="@Cli.HasConfigPresetLock" @bind="Cli.LaunchBrowser" />
+                        </div>
+
+                        <div class="bh-toggle-card">
+                            <div>
+                                <label class="bh-label" for="sw-singleinstance">Instância Única</label>
+                                <div class="bh-field-hint"><code>--singleinstance</code> • Libera porta ocupada</div>
+                            </div>
+                            <input id="sw-singleinstance" type="checkbox" role="switch" class="bh-switch" disabled="@Cli.HasConfigPresetLock" @bind="Cli.SingleInstance" />
+                        </div>
+
+                        <div class="bh-toggle-card">
+                            <div>
+                                <label class="bh-label" for="sw-ignoremissing">Ignorar Ausentes</label>
+                                <div class="bh-field-hint"><code>--ignoremissing</code> • Pula extras ausentes</div>
+                            </div>
+                            <input id="sw-ignoremissing" type="checkbox" role="switch" class="bh-switch" disabled="@Cli.HasConfigPresetLock" @bind="Cli.IgnoreMissing" />
+                        </div>
+                    </div>
+                </fieldset>
+
+                <!-- Seção 3 da Especificação: 4 Ações Utilitárias Pontuais -->
+                <fieldset class="bh-fieldset">
+                    <legend class="bh-legend">Ações Utilitárias Pontuais do KoboldCpp</legend>
+                    <div style="display: flex; flex-wrap: wrap; gap: 0.65rem; align-items: center; justify-content: space-between;">
+                        <div style="display: flex; flex-wrap: wrap; gap: 0.55rem;">
+                            <button type="button" class="bh-btn bh-btn-secondary" disabled="@_isBusy" @onclick="HandleAnalyzeGgufAsync">
+                                🔍 Analisar GGUF (--analyze)
+                            </button>
+                            <button type="button" class="bh-btn bh-btn-secondary" disabled="@_isBusy" @onclick="HandleBenchmarkAsync">
+                                ⏱ Executar Benchmark (--benchmark .csv)
+                            </button>
+                            <button type="button" class="bh-btn bh-btn-secondary" disabled="@_isBusy" @onclick="HandleExportConfigAsync">
+                                💾 Exportar Perfil (--exportconfig .kcpps)
+                            </button>
+                            <button type="button" class="bh-btn bh-btn-secondary" disabled="@_isBusy" @onclick="HandleExportTemplateAsync">
+                                📦 Exportar Template (--exporttemplate .kcppt)
+                            </button>
+                        </div>
+                        <button type="button" class="bh-ghost-btn" @onclick="HandleResetDefaultsAsync">Restaurar Padrões</button>
+                    </div>
+                </fieldset>
+            </div>
+        </div>
+
+        <!-- =====================================================================
+             PÁGINA 2 (Sub-aba 1): SAMPLERS E GERAÇÃO (⚡ TEMPO REAL — API JSON)
+             ===================================================================== -->
+        <div class="bh-konfig-slide" role="group" aria-roledescription="slide" aria-label="2 de 6 — Samplers e Geração em Tempo Real">
+            <div class="bh-slide-banner">
+                <div class="bh-title-row">
+                    <span class="bh-tag bh-tag-emerald">Página 2 / 6</span>
+                    <strong style="font-size: 0.88rem;">Samplers e Geração</strong>
+                    <span class="bh-tag bh-tag-emerald">⚡ Tempo Real — API JSON (Sem Reiniciar)</span>
+                </div>
+                <span class="bh-field-hint">Aplicado imediatamente a cada turno enviado ao <code>/v1/chat/completions</code>.</span>
+            </div>
+
+            <div class="bh-konfig-slide-body bh-scroll">
+                <fieldset class="bh-fieldset">
+                    <legend class="bh-legend">Amostradores Principais</legend>
+                    <div class="bh-form-grid">
+                        <!-- Temperature -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="rng-temp">
+                                <span>Temperature</span>
+                                <span class="bh-flag-pill">temperature</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-temp" type="range" class="bh-range" min="0" max="2" step="0.05"
+                                       style="--slider-progress: @Pct(Samplers.Temperature, 0, 2)%;"
+                                       @bind="Samplers.Temperature" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="Valor numérico de Temperature" min="0" max="2" step="0.05" @bind="Samplers.Temperature" />
+                            </div>
+                            <span class="bh-field-hint">Aleatoriedade da escolha de tokens (Padrão: <code>0.70</code>).</span>
+                        </div>
+
+                        <!-- Max Tokens -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="rng-maxtokens">
+                                <span>Max Tokens</span>
+                                <span class="bh-flag-pill">max_tokens</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-maxtokens" type="range" class="bh-range" min="16" max="8192" step="16"
+                                       style="--slider-progress: @Pct(Samplers.MaxTokens, 16, 8192)%;"
+                                       @bind="Samplers.MaxTokens" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="Valor numérico de Max Tokens" min="16" max="8192" step="16" @bind="Samplers.MaxTokens" />
+                            </div>
+                            <div class="bh-chip-row">
+                                @foreach (var preset in new[] { 256, 512, 1024, 2048, 4096 })
+                                {
+                                    <button type="button" class="bh-preset-chip @(Samplers.MaxTokens == preset ? "bh-preset-chip-active" : "")" @onclick="() => Samplers.MaxTokens = preset">@preset</button>
+                                }
+                            </div>
+                        </div>
+
+                        <!-- Top-P -->
+                        <div class="bh-field @(Samplers.Mirostat > 0 ? "bh-field-dimmed" : "")">
+                            <label class="bh-label" for="rng-topp">
+                                <span>Top-P @(Samplers.Mirostat > 0 ? "(Substituído pelo Mirostat)" : "")</span>
+                                <span class="bh-flag-pill">top_p</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-topp" type="range" class="bh-range" min="0" max="1" step="0.01" disabled="@(Samplers.Mirostat > 0)"
+                                       style="--slider-progress: @Pct(Samplers.TopP, 0, 1)%;"
+                                       @bind="Samplers.TopP" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="Valor numérico de Top-P" min="0" max="1" step="0.01" disabled="@(Samplers.Mirostat > 0)" @bind="Samplers.TopP" />
+                            </div>
+                            <span class="bh-field-hint"><code>1.00</code> desativa. Padrão recomendado: <code>0.92</code>.</span>
+                        </div>
+
+                        <!-- Repetition Penalty -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="rng-reppen">
+                                <span>Repetition Penalty</span>
+                                <span class="bh-flag-pill">rep_pen</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-reppen" type="range" class="bh-range" min="1" max="3" step="0.05"
+                                       style="--slider-progress: @Pct(Samplers.RepPen, 1, 3)%;"
+                                       @bind="Samplers.RepPen" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="Valor numérico de Repetition Penalty" min="1" max="3" step="0.05" @bind="Samplers.RepPen" />
+                            </div>
+                            <span class="bh-field-hint"><code>1.00</code> desativa. Padrão recomendado: <code>1.10</code>.</span>
+                        </div>
+
+                        <!-- Top-K -->
+                        <div class="bh-field @(Samplers.Mirostat > 0 ? "bh-field-dimmed" : "")">
+                            <label class="bh-label" for="rng-topk">
+                                <span>Top-K @(Samplers.Mirostat > 0 ? "(Substituído pelo Mirostat)" : "")</span>
+                                <span class="bh-flag-pill">top_k</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-topk" type="range" class="bh-range" min="0" max="200" step="1" disabled="@(Samplers.Mirostat > 0)"
+                                       style="--slider-progress: @Pct(Samplers.TopK, 0, 200)%;"
+                                       @bind="Samplers.TopK" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="Valor numérico de Top-K" min="0" max="200" step="1" disabled="@(Samplers.Mirostat > 0)" @bind="Samplers.TopK" />
+                            </div>
+                            <span class="bh-field-hint"><code>0</code> desativa. Ignorado se <code>mirostat &gt; 0</code>.</span>
+                        </div>
+
+                        <!-- Min-P -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="rng-minp">
+                                <span>Min-P</span>
+                                <span class="bh-flag-pill">min_p</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-minp" type="range" class="bh-range" min="0" max="1" step="0.01"
+                                       style="--slider-progress: @Pct(Samplers.MinP, 0, 1)%;"
+                                       @bind="Samplers.MinP" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="Valor numérico de Min-P" min="0" max="1" step="0.01" @bind="Samplers.MinP" />
+                            </div>
+                            <span class="bh-field-hint"><code>0.00</code> desativa. Alternativa experimental ao Top-P.</span>
+                        </div>
+
+                        <!-- Top-A -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="rng-topa">
+                                <span>Top-A</span>
+                                <span class="bh-flag-pill">top_a</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-topa" type="range" class="bh-range" min="0" max="1" step="0.01"
+                                       style="--slider-progress: @Pct(Samplers.TopA, 0, 1)%;"
+                                       @bind="Samplers.TopA" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="Valor numérico de Top-A" min="0" max="1" step="0.01" @bind="Samplers.TopA" />
+                            </div>
+                            <span class="bh-field-hint"><code>0.00</code> desativa (remove tokens abaixo de <code>top_a * m²</code>).</span>
+                        </div>
+
+                        <!-- TFS -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="rng-tfs">
+                                <span>Tail Free Sampling (TFS)</span>
+                                <span class="bh-flag-pill">tfs</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-tfs" type="range" class="bh-range" min="0" max="1" step="0.01"
+                                       style="--slider-progress: @Pct(Samplers.Tfs, 0, 1)%;"
+                                       @bind="Samplers.Tfs" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="Valor numérico de TFS" min="0" max="1" step="0.01" @bind="Samplers.Tfs" />
+                            </div>
+                            <span class="bh-field-hint"><code>1.00</code> desativa.</span>
+                        </div>
+
+                        <!-- Typical -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="rng-typical">
+                                <span>Typical Sampling</span>
+                                <span class="bh-flag-pill">typical</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-typical" type="range" class="bh-range" min="0" max="1" step="0.01"
+                                       style="--slider-progress: @Pct(Samplers.Typical, 0, 1)%;"
+                                       @bind="Samplers.Typical" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="Valor numérico de Typical" min="0" max="1" step="0.01" @bind="Samplers.Typical" />
+                            </div>
+                            <span class="bh-field-hint"><code>1.00</code> desativa.</span>
+                        </div>
+
+                        <!-- DynaTemp Range -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="rng-dynatemp">
+                                <span>DynaTemp Range</span>
+                                <span class="bh-flag-pill">dynatemp_range</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-dynatemp" type="range" class="bh-range" min="0" max="1" step="0.05"
+                                       style="--slider-progress: @Pct(Samplers.DynaTempRange, 0, 1)%;"
+                                       @bind="Samplers.DynaTempRange" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="Valor numérico de DynaTemp Range" min="0" max="1" step="0.05" @bind="Samplers.DynaTempRange" />
+                            </div>
+                            <span class="bh-field-hint"><code>0.00</code> desativa (varia dinamicamente em <code>Temp ± Range</code>).</span>
+                        </div>
+
+                        <!-- XTC Probability -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="rng-xtcprob">
+                                <span>XTC Probability</span>
+                                <span class="bh-flag-pill">xtc_probability</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-xtcprob" type="range" class="bh-range" min="0" max="1" step="0.05"
+                                       style="--slider-progress: @Pct(Samplers.XtcProbability, 0, 1)%;"
+                                       @bind="Samplers.XtcProbability" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="Valor numérico de XTC Probability" min="0" max="1" step="0.05" @bind="Samplers.XtcProbability" />
+                            </div>
+                            <span class="bh-field-hint"><code>0.00</code> desativa (sugestão criativa: <code>0.50</code>).</span>
+                        </div>
+
+                        <!-- XTC Threshold -->
+                        <div class="bh-field @(Samplers.XtcProbability <= 0 ? "bh-field-dimmed" : "")">
+                            <label class="bh-label" for="rng-xtcthresh">
+                                <span>XTC Threshold</span>
+                                <span class="bh-flag-pill">xtc_threshold</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-xtcthresh" type="range" class="bh-range" min="0" max="0.5" step="0.01"
+                                       disabled="@(Samplers.XtcProbability <= 0)"
+                                       style="--slider-progress: @Pct(Samplers.XtcThreshold, 0, 0.5)%;"
+                                       @bind="Samplers.XtcThreshold" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="Valor numérico de XTC Threshold" min="0" max="0.5" step="0.01" disabled="@(Samplers.XtcProbability <= 0)" @bind="Samplers.XtcThreshold" />
+                            </div>
+                            <span class="bh-field-hint">Atua apenas quando <code>xtc_probability &gt; 0</code> (Padrão: <code>0.15</code>).</span>
+                        </div>
+
+                        <!-- DRY Multiplier -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="rng-dry">
+                                <span>DRY Multiplier</span>
+                                <span class="bh-flag-pill">dry_multiplier</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-dry" type="range" class="bh-range" min="0" max="3" step="0.1"
+                                       style="--slider-progress: @Pct(Samplers.DryMultiplier, 0, 3)%;"
+                                       @bind="Samplers.DryMultiplier" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="Valor numérico de DRY Multiplier" min="0" max="3" step="0.1" @bind="Samplers.DryMultiplier" />
+                            </div>
+                            <span class="bh-field-hint"><code>0.0</code> desativa anti-repetição N-gram dinâmica.</span>
+                        </div>
+
+                        <!-- Mirostat Modo -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="sel-mirostat">
+                                <span>Mirostat Modo</span>
+                                <span class="bh-flag-pill">mirostat</span>
+                            </label>
+                            <select id="sel-mirostat" class="bh-select" @bind="Samplers.Mirostat">
+                                <option value="0">0 — Off (Padrão)</option>
+                                <option value="1">1 — Mirostat v1</option>
+                                <option value="2">2 — Mirostat v2</option>
+                            </select>
+                            <span class="bh-field-hint">Quando ativo (<code>&gt; 0</code>), substitui Top-P e Top-K.</span>
+                        </div>
+
+                        @if (Samplers.Mirostat > 0)
+                        {
+                            <!-- Mirostat Tau -->
+                            <div class="bh-field">
+                                <label class="bh-label" for="rng-mtau">
+                                    <span>Mirostat Tau</span>
+                                    <span class="bh-flag-pill">mirostat_tau</span>
+                                </label>
+                                <div class="bh-slider-combo">
+                                    <input id="rng-mtau" type="range" class="bh-range" min="0" max="10" step="0.1"
+                                           style="--slider-progress: @Pct(Samplers.MirostatTau, 0, 10)%;"
+                                           @bind="Samplers.MirostatTau" @bind:event="oninput" />
+                                    <input type="number" class="bh-num-compact" aria-label="Valor numérico de Mirostat Tau" min="0" max="10" step="0.1" @bind="Samplers.MirostatTau" />
+                                </div>
+                                <span class="bh-field-hint">Alvo de perplexidade (Padrão: <code>5.0</code>).</span>
+                            </div>
+
+                            <!-- Mirostat Eta -->
+                            <div class="bh-field">
+                                <label class="bh-label" for="rng-meta">
+                                    <span>Mirostat Eta</span>
+                                    <span class="bh-flag-pill">mirostat_eta</span>
+                                </label>
+                                <div class="bh-slider-combo">
+                                    <input id="rng-meta" type="range" class="bh-range" min="0.01" max="1" step="0.01"
+                                           style="--slider-progress: @Pct(Samplers.MirostatEta, 0.01, 1)%;"
+                                           @bind="Samplers.MirostatEta" @bind:event="oninput" />
+                                    <input type="number" class="bh-num-compact" aria-label="Valor numérico de Mirostat Eta" min="0.01" max="1" step="0.01" @bind="Samplers.MirostatEta" />
+                                </div>
+                                <span class="bh-field-hint">Taxa de aprendizado Mirostat (Padrão: <code>0.10</code>).</span>
+                            </div>
+                        }
+                    </div>
+                </fieldset>
+
+                <fieldset class="bh-fieldset">
+                    <legend class="bh-legend">Controle de Fluxo, Parada, Banimento &amp; Gramática</legend>
+                    <div class="bh-form-grid">
+                        <div class="bh-toggle-card">
+                            <div>
+                                <label class="bh-label" for="sw-stream">Token Streaming (SSE)</label>
+                                <div class="bh-field-hint"><code>stream: true</code> em tempo real</div>
+                            </div>
+                            <input id="sw-stream" type="checkbox" role="switch" class="bh-switch" @bind="Samplers.Stream" />
+                        </div>
+
+                        <div class="bh-field">
+                            <label class="bh-label" for="sel-eos">
+                                <span>EOS Token Ban</span>
+                                <span class="bh-flag-pill">use_default_badwordsids</span>
+                            </label>
+                            <select id="sel-eos" class="bh-select" @bind="Samplers.EosTokenBan">
+                                <option value="Auto">Auto (Padrão do modo)</option>
+                                <option value="Unban">Unban — Permitir EOS (Recomendado p/ Instruct)</option>
+                                <option value="Ban">Ban — Impedir parada antecipada por EOS</option>
+                            </select>
+                        </div>
+
+                        <div class="bh-toggle-card">
+                            <div>
+                                <label class="bh-label" for="sw-trimsent">Trim Sentences</label>
+                                <div class="bh-field-hint"><code>trim_sentences</code> • Corta na última frase completa</div>
+                            </div>
+                            <input id="sw-trimsent" type="checkbox" role="switch" class="bh-switch" @bind="Samplers.TrimSentences" />
+                        </div>
+
+                        <div class="bh-toggle-card">
+                            <div>
+                                <label class="bh-label" for="sw-trimws">Trim Whitespace</label>
+                                <div class="bh-field-hint">Local • Remove quebras/espaços excedentes do prompt</div>
+                            </div>
+                            <input id="sw-trimws" type="checkbox" role="switch" class="bh-switch" @bind="Samplers.TrimWhitespace" />
+                        </div>
+
+                        <!-- Sampler Order -->
+                        <div class="bh-field bh-col-span-full">
+                            <label class="bh-label" for="inp-sampler-order">
+                                <span>Sampler Order</span>
+                                <span class="bh-flag-pill">sampler_order</span>
+                            </label>
+                            <div class="bh-input-row">
+                                <input id="inp-sampler-order" type="text" class="bh-input"
+                                       autocorrect="off" autocapitalize="none" spellcheck="false"
+                                       @bind="Samplers.SamplerOrder" />
+                                <button type="button" class="bh-btn bh-btn-secondary" @onclick='() => Samplers.SamplerOrder = "6, 0, 1, 3, 4, 2, 5"'>Padrão [6,0,1,3,4,2,5]</button>
+                            </div>
+                        </div>
+
+                        <!-- Stop Sequences -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="inp-add-stop">
+                                <span>Stop Sequences</span>
+                                <span class="bh-flag-pill">stop</span>
+                            </label>
+                            <div class="bh-input-row">
+                                <input id="inp-add-stop" type="text" class="bh-input"
+                                       placeholder="Ex: \n\n ou <|im_end|>"
+                                       autocorrect="off" autocapitalize="none" spellcheck="false"
+                                       @bind="_newStopTag" />
+                                <button type="button" class="bh-btn bh-btn-secondary" @onclick="AddStopSequence">+ Adicionar</button>
+                            </div>
+                            <div class="bh-tag-list">
+                                @foreach (var tag in Samplers.StopSequences)
+                                {
+                                    <span class="bh-tag-chip">
+                                        <code>@tag</code>
+                                        <button type="button" class="bh-tag-remove" aria-label="Remover sequência @tag" @onclick="() => Samplers.StopSequences.Remove(tag)">✕</button>
+                                    </span>
+                                }
+                            </div>
+                        </div>
+
+                        <!-- Phrase Banning -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="inp-add-ban">
+                                <span>Phrase Banning (Anti-Slop)</span>
+                                <span class="bh-flag-pill">banned_tokens</span>
+                            </label>
+                            <div class="bh-input-row">
+                                <input id="inp-add-ban" type="text" class="bh-input"
+                                       placeholder="Frase ou símbolo proibido"
+                                       autocorrect="off" autocapitalize="none" spellcheck="false"
+                                       @bind="_newBannedTag" />
+                                <button type="button" class="bh-btn bh-btn-secondary" @onclick="AddBannedPhrase">+ Banir</button>
+                            </div>
+                            <div class="bh-tag-list">
+                                @foreach (var phrase in Samplers.BannedTokens)
+                                {
+                                    <span class="bh-tag-chip">
+                                        <code>@phrase</code>
+                                        <button type="button" class="bh-tag-remove" aria-label="Remover banimento @phrase" @onclick="() => Samplers.BannedTokens.Remove(phrase)">✕</button>
+                                    </span>
+                                }
+                            </div>
+                        </div>
+
+                        <!-- Grammar GBNF -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="txt-grammar">
+                                <span>Grammar Sampling (GBNF)</span>
+                                <span class="bh-flag-pill">grammar</span>
+                            </label>
+                            <textarea id="txt-grammar" class="bh-textarea"
+                                      placeholder='root ::= "{" ws "\"ok\":" ws ("true" | "false") "}"'
+                                      autocorrect="off" autocapitalize="none" spellcheck="false"
+                                      @bind="Samplers.Grammar"></textarea>
+                            <span class="bh-field-hint">Restringe sintaticamente a saída do modelo.</span>
+                        </div>
+
+                        <!-- Logit Bias -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="txt-logitbias">
+                                <span>Logit Bias (JSON)</span>
+                                <span class="bh-flag-pill">logit_bias</span>
+                            </label>
+                            <textarea id="txt-logitbias" class="bh-textarea"
+                                      placeholder='{"151643": -100, "198": -1.5}'
+                                      aria-invalid="@(_logitBiasError is not null ? "true" : "false")"
+                                      autocorrect="off" autocapitalize="none" spellcheck="false"
+                                      value="@Samplers.LogitBiasJson"
+                                      @oninput="OnLogitBiasInput"
+                                      @onblur="ValidateLogitBias"></textarea>
+                            @if (_logitBiasError is not null)
+                            {
+                                <span class="bh-field-error">@_logitBiasError</span>
+                            }
+                            else
+                            {
+                                <span class="bh-field-hint">Mapa JSON <code>{"tokenId": peso}</code> validado ao sair do campo.</span>
+                            }
+                        </div>
+                    </div>
+                </fieldset>
+            </div>
+        </div>
+
+        <!-- =====================================================================
+             PÁGINA 3 (Sub-aba 3): HARDWARE, MEMÓRIA E GPU (🔄 CLI)
+             ===================================================================== -->
+        <div class="bh-konfig-slide" role="group" aria-roledescription="slide" aria-label="3 de 6 — Hardware, Memória e GPU">
+            <div class="bh-slide-banner">
+                <div class="bh-title-row">
+                    <span class="bh-tag bh-tag-purple">Página 3 / 6</span>
+                    <strong style="font-size: 0.88rem;">Hardware, Memória e GPU</strong>
+                    <span class="bh-flag-pill">🔄 Inicialização (CLI Flags)</span>
+                </div>
+                <span class="bh-field-hint">Vulkan, CUDA, offloading de camadas, janela de contexto máxima, KV Cache e MoE.</span>
+            </div>
+
+            <div class="bh-konfig-slide-body bh-scroll">
+                <fieldset class="bh-fieldset" disabled="@Cli.HasConfigPresetLock">
+                    <legend class="bh-legend">Aceleração GPU &amp; Janela de Contexto</legend>
+                    <div class="bh-form-grid">
+                        <!-- Backend -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="sel-backend">
+                                <span>Backend de Aceleração</span>
+                                <span class="bh-flag-pill">--usevulkan / --usecuda / --usecpu</span>
+                            </label>
+                            <select id="sel-backend" class="bh-select" @bind="Cli.Backend" @bind:after="SyncCliRules">
+                                <option value="Auto">Auto (Detecção automática do KoboldCpp)</option>
+                                <option value="Vulkan">Vulkan (--usevulkan • AMD &amp; NVIDIA)</option>
+                                <option value="CUDA">CUDA (--usecuda • NVIDIA cuBLAS)</option>
+                                <option value="CPU">CPU Only (--usecpu • Força GPU Layers = 0)</option>
+                            </select>
+                        </div>
+
+                        <!-- GPU Layers -->
+                        <div class="bh-field @(Cli.Backend == "CPU" || Cli.Autofit || Cli.Failsafe ? "bh-field-dimmed" : "")">
+                            <label class="bh-label" for="rng-gpulayers">
+                                <span>GPU Layers @(Cli.GpuLayers < 0 ? "(Auto -1)" : $"({Cli.GpuLayers})")</span>
+                                <span class="bh-flag-pill">--gpulayers</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-gpulayers" type="range" class="bh-range" min="-1" max="128" step="1"
+                                       disabled="@(Cli.Backend == "CPU" || Cli.Autofit || Cli.Failsafe)"
+                                       aria-valuetext="@(Cli.GpuLayers < 0 ? "Autodetect (-1)" : $"{Cli.GpuLayers} camadas")"
+                                       style="--slider-progress: @Pct(Cli.GpuLayers, -1, 128)%;"
+                                       @bind="Cli.GpuLayers" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="Número de GPU Layers" min="-1" max="128" step="1"
+                                       disabled="@(Cli.Backend == "CPU" || Cli.Autofit || Cli.Failsafe)"
+                                       @bind="Cli.GpuLayers" />
+                            </div>
+                            <span class="bh-field-hint"><code>-1</code> = Autodetect/Autofit; <code>0</code> = sem offload de camadas.</span>
+                        </div>
+
+                        <!-- Context Size (Escala Inteligente + Numérico 256..262144) -->
+                        <div class="bh-field bh-col-span-full">
+                            <label class="bh-label" for="rng-ctxsize">
+                                <span>Context Size (@Cli.ContextSize.ToString("N0") tokens)</span>
+                                <span class="bh-flag-pill">--contextsize</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-ctxsize" type="range" class="bh-range"
+                                       min="0" max="@(ContextStops.Length - 1)" step="1"
+                                       value="@GetNearestStopIndex(ContextStops, Cli.ContextSize)"
+                                       aria-valuetext="@($"{Cli.ContextSize} tokens")"
+                                       style="--slider-progress: @Pct(GetNearestStopIndex(ContextStops, Cli.ContextSize), 0, ContextStops.Length - 1)%;"
+                                       @oninput="OnContextStopSliderInput" />
+                                <input type="number" class="bh-num-compact" style="width: 6.8rem;"
+                                       aria-label="Valor exato de Context Size"
+                                       min="256" max="262144" step="256"
+                                       @bind="Cli.ContextSize" />
+                            </div>
+                            <div class="bh-chip-row">
+                                @foreach (var ctx in new[] { 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144 })
+                                {
+                                    <button type="button" class="bh-preset-chip @(Cli.ContextSize == ctx ? "bh-preset-chip-active" : "")" @onclick="() => Cli.ContextSize = ctx">
+                                        @(ctx >= 1024 ? $"{ctx / 1024}K" : ctx.ToString())
+                                    </button>
+                                }
+                            </div>
+                            <span class="bh-field-hint">Alocação máxima do KV Cache de <code>256</code> até <code>262,144</code> tokens (Padrão KoboldCpp: <code>8192</code>).</span>
+                        </div>
+
+                        <!-- Autofit + Autofit Padding -->
+                        <div class="bh-toggle-card">
+                            <div>
+                                <label class="bh-label" for="sw-autofit">Autofit Experimental</label>
+                                <div class="bh-field-hint"><code>--autofit</code> • Bloqueia Tensor Split, Override Tensors e MoE CPU</div>
+                            </div>
+                            <input id="sw-autofit" type="checkbox" role="switch" class="bh-switch" disabled="@(Cli.Backend == "CPU")" @bind="Cli.Autofit" @bind:after="SyncCliRules" />
+                        </div>
+
+                        <div class="bh-field">
+                            <label class="bh-label" for="rng-autofitpad">
+                                <span>Autofit Padding (MB)</span>
+                                <span class="bh-flag-pill">--autofitpadding</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-autofitpad" type="range" class="bh-range" min="0" max="4096" step="64"
+                                       style="--slider-progress: @Pct(Cli.AutofitPadding, 0, 4096)%;"
+                                       @bind="Cli.AutofitPadding" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="Autofit Padding em MB" min="0" max="4096" step="64" @bind="Cli.AutofitPadding" />
+                            </div>
+                            <span class="bh-field-hint">Reserva livre de segurança na VRAM em MB (<code>0</code> = padrão).</span>
+                        </div>
+
+                        @if (Cli.Backend == "CUDA")
+                        {
+                            <!-- CUDA MMQ -->
+                            <div class="bh-field">
+                                <label class="bh-label" for="sel-cudammq">
+                                    <span>CUDA Quantized MatMul (MMQ)</span>
+                                    <span class="bh-flag-pill">--usecuda [mmq|nommq]</span>
+                                </label>
+                                <select id="sel-cudammq" class="bh-select" @bind="Cli.CudaMmqMode">
+                                    <option value="">Padrão (Automático)</option>
+                                    <option value="mmq">Forçar MMQ (mmq)</option>
+                                    <option value="nommq">Desativar MMQ / Usar cuBLAS (nommq)</option>
+                                </select>
+                            </div>
+
+                            <!-- CUDA Row Split -->
+                            <div class="bh-toggle-card">
+                                <div>
+                                    <label class="bh-label" for="sw-rowsplit">CUDA Row Split</label>
+                                    <div class="bh-field-hint"><code>rowsplit</code> • Divisão por linha em Multi-GPU CUDA</div>
+                                </div>
+                                <input id="sw-rowsplit" type="checkbox" role="switch" class="bh-switch" @bind="Cli.CudaRowSplit" />
+                            </div>
+                        }
+                    </div>
+                </fieldset>
+
+                <fieldset class="bh-fieldset" disabled="@Cli.HasConfigPresetLock">
+                    <legend class="bh-legend">CPU, Batching, Atenção &amp; KV Cache</legend>
+                    <div class="bh-form-grid">
+                        <!-- CPU Threads -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="rng-threads">
+                                <span>CPU Threads @(Cli.Threads == 0 ? "(Auto)" : "")</span>
+                                <span class="bh-flag-pill">--threads</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-threads" type="range" class="bh-range" min="0" max="64" step="1"
+                                       style="--slider-progress: @Pct(Cli.Threads, 0, 64)%;"
+                                       @bind="Cli.Threads" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="CPU Threads" min="0" max="64" step="1" @bind="Cli.Threads" />
+                            </div>
+                            <span class="bh-field-hint"><code>0</code> detecta automaticamente os núcleos físicos da CPU.</span>
+                        </div>
+
+                        <!-- BLAS Threads -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="rng-blasthreads">
+                                <span>BLAS Threads @(Cli.BlasThreads == 0 ? "(= --threads)" : "")</span>
+                                <span class="bh-flag-pill">--blasthreads</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-blasthreads" type="range" class="bh-range" min="0" max="64" step="1"
+                                       style="--slider-progress: @Pct(Cli.BlasThreads, 0, 64)%;"
+                                       @bind="Cli.BlasThreads" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="BLAS Threads" min="0" max="64" step="1" @bind="Cli.BlasThreads" />
+                            </div>
+                        </div>
+
+                        <!-- Batch Size -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="sel-batchsize">
+                                <span>Batch Size (Prompt Processing)</span>
+                                <span class="bh-flag-pill">--batchsize</span>
+                            </label>
+                            <select id="sel-batchsize" class="bh-select" @bind="Cli.BatchSize">
+                                <option value="-1">-1 (Desativar batching)</option>
+                                <option value="16">16</option>
+                                <option value="32">32</option>
+                                <option value="64">64</option>
+                                <option value="128">128 (Pouca RAM/VRAM)</option>
+                                <option value="256">256</option>
+                                <option value="512">512 (Padrão)</option>
+                                <option value="1024">1024</option>
+                                <option value="2048">2048</option>
+                                <option value="4096">4096</option>
+                            </select>
+                        </div>
+
+                        <!-- Quantized KV Cache -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="sel-quantkv">
+                                <span>Quantized KV Cache</span>
+                                <span class="bh-flag-pill">--quantkv</span>
+                            </label>
+                            <select id="sel-quantkv" class="bh-select" @bind="Cli.QuantKv">
+                                <option value="0">0 — F16 (Padrão sem compressão)</option>
+                                <option value="1">1 — Q8 (8-bit KV)</option>
+                                <option value="2">2 — Q4 (4-bit KV • Máxima economia)</option>
+                                <option value="3">3 — BF16</option>
+                            </select>
+                            <span class="bh-field-hint">
+                                @(Cli.QuantKv > 0 && !Cli.FlashAttention
+                                    ? "⚠ Sem Flash Attention apenas o cache K será quantizado."
+                                    : "Requer Flash Attention = ON para quantizar K + V.")
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="bh-form-grid-3" style="margin-top: 0.9rem;">
+                        <div class="bh-toggle-card">
+                            <div>
+                                <label class="bh-label" for="sw-fa">Flash Attention</label>
+                                <div class="bh-field-hint">OFF envia <code>--noflashattention</code></div>
+                            </div>
+                            <input id="sw-fa" type="checkbox" role="switch" class="bh-switch" @bind="Cli.FlashAttention" />
+                        </div>
+
+                        <div class="bh-toggle-card">
+                            <div>
+                                <label class="bh-label" for="sw-swa">Sliding Window (SWA)</label>
+                                <div class="bh-field-hint"><code>--useswa</code> • Desativa ContextShift</div>
+                            </div>
+                            <input id="sw-swa" type="checkbox" role="switch" class="bh-switch" @bind="Cli.UseSwa" @bind:after="SyncCliRules" />
+                        </div>
+
+                        <div class="bh-toggle-card">
+                            <div>
+                                <label class="bh-label" for="sw-lowvram">Low VRAM</label>
+                                <div class="bh-field-hint"><code>--lowvram</code> • Não move KV p/ GPU</div>
+                            </div>
+                            <input id="sw-lowvram" type="checkbox" role="switch" class="bh-switch" @bind="Cli.LowVram" />
+                        </div>
+
+                        <div class="bh-toggle-card">
+                            <div>
+                                <label class="bh-label" for="sw-mmap">Use MMAP</label>
+                                <div class="bh-field-hint"><code>--usemmap</code> • Leitura sob demanda</div>
+                            </div>
+                            <input id="sw-mmap" type="checkbox" role="switch" class="bh-switch" @bind="Cli.UseMmap" />
+                        </div>
+
+                        <div class="bh-toggle-card">
+                            <div>
+                                <label class="bh-label" for="sw-mlock">Use MLOCK</label>
+                                <div class="bh-field-hint"><code>--usemlock</code> • Trava modelo na RAM</div>
+                            </div>
+                            <input id="sw-mlock" type="checkbox" role="switch" class="bh-switch" @bind="Cli.UseMlock" />
+                        </div>
+
+                        <div class="bh-toggle-card">
+                            <div>
+                                <label class="bh-label" for="sw-nopipe">No Pipeline Parallel</label>
+                                <div class="bh-field-hint"><code>--nopipelineparallel</code></div>
+                            </div>
+                            <input id="sw-nopipe" type="checkbox" role="switch" class="bh-switch" @bind="Cli.NoPipelineParallel" />
+                        </div>
+                    </div>
+                </fieldset>
+
+                <fieldset class="bh-fieldset" disabled="@Cli.HasConfigPresetLock">
+                    <legend class="bh-legend">Multi-GPU, MoE &amp; Compatibilidade de CPU/SO</legend>
+                    <div class="bh-form-grid">
+                        <!-- Main GPU ID -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="rng-maingpu">
+                                <span>Main GPU ID @(Cli.MainGpu < 0 ? "(Auto / Todas)" : $"GPU {Cli.MainGpu}")</span>
+                                <span class="bh-flag-pill">--maingpu</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-maingpu" type="range" class="bh-range" min="-1" max="7" step="1"
+                                       style="--slider-progress: @Pct(Cli.MainGpu, -1, 7)%;"
+                                       @bind="Cli.MainGpu" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="Main GPU ID" min="-1" max="7" step="1" @bind="Cli.MainGpu" />
+                            </div>
+                            <span class="bh-field-hint"><code>-1</code> = Seleção automática / todas as GPUs; <code>0..7</code> = índice fixo.</span>
+                        </div>
+
+                        <!-- Device Override -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="inp-device">
+                                <span>Device Override</span>
+                                <span class="bh-flag-pill">--device</span>
+                            </label>
+                            <input id="inp-device" type="text" class="bh-input"
+                                   placeholder="Ex: Vulkan0,Vulkan1"
+                                   autocorrect="off" autocapitalize="none" spellcheck="false"
+                                   @bind="Cli.DeviceOverride" />
+                        </div>
+
+                        <!-- Tensor Split -->
+                        <div class="bh-field @(Cli.Autofit ? "bh-field-dimmed" : "")">
+                            <label class="bh-label" for="inp-tensorsplit">
+                                <span>Tensor Split @(Cli.Autofit ? "(Bloqueado por Autofit)" : "")</span>
+                                <span class="bh-flag-pill">--tensor_split</span>
+                            </label>
+                            <input id="inp-tensorsplit" type="text" class="bh-input"
+                                   disabled="@Cli.Autofit"
+                                   placeholder="Ex: 7 3"
+                                   autocorrect="off" autocapitalize="none" spellcheck="false"
+                                   @bind="Cli.TensorSplit" />
+                        </div>
+
+                        <!-- MoE Experts -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="rng-moeexp">
+                                <span>MoE Experts @(Cli.MoeExperts == 0 ? "(Seguir GGUF)" : "")</span>
+                                <span class="bh-flag-pill">--moeexperts</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-moeexp" type="range" class="bh-range" min="0" max="64" step="1"
+                                       style="--slider-progress: @Pct(Cli.MoeExperts, 0, 64)%;"
+                                       @bind="Cli.MoeExperts" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="MoE Experts" min="0" max="64" step="1" @bind="Cli.MoeExperts" />
+                            </div>
+                        </div>
+
+                        <!-- MoE CPU Layers -->
+                        <div class="bh-field bh-col-span-full @(Cli.Autofit ? "bh-field-dimmed" : "")">
+                            <label class="bh-label" for="rng-moecpu">
+                                <span>MoE CPU Layers @(Cli.MoeCpuLayers >= 999 ? "(Todas na CPU)" : "")</span>
+                                <span class="bh-flag-pill">--moecpu</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-moecpu" type="range" class="bh-range" min="0" max="128" step="1"
+                                       disabled="@Cli.Autofit"
+                                       value="@Math.Min(Cli.MoeCpuLayers, 128)"
+                                       style="--slider-progress: @Pct(Math.Min(Cli.MoeCpuLayers, 128), 0, 128)%;"
+                                       @oninput="e => { if (int.TryParse(e.Value?.ToString(), out var v)) Cli.MoeCpuLayers = v; }" />
+                                <input type="number" class="bh-num-compact" aria-label="MoE CPU Layers" min="0" max="999" step="1" disabled="@Cli.Autofit" @bind="Cli.MoeCpuLayers" />
+                                <button type="button" class="bh-preset-chip @(Cli.MoeCpuLayers == 999 ? "bh-preset-chip-active" : "")" disabled="@Cli.Autofit" @onclick="() => Cli.MoeCpuLayers = 999">Todas (999)</button>
+                                <button type="button" class="bh-preset-chip @(Cli.MoeCpuLayers == 0 ? "bh-preset-chip-active" : "")" disabled="@Cli.Autofit" @onclick="() => Cli.MoeCpuLayers = 0">Off (0)</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bh-form-grid" style="margin-top: 0.9rem;">
+                        <div class="bh-toggle-card">
+                            <div>
+                                <label class="bh-label" for="sw-noavx2">No AVX2 (CPUs Antigas)</label>
+                                <div class="bh-field-hint"><code>--noavx2</code> • Modo AVX1</div>
+                            </div>
+                            <input id="sw-noavx2" type="checkbox" role="switch" class="bh-switch" @bind="Cli.NoAvx2" @bind:after="SyncCliRules" />
+                        </div>
+
+                        <div class="bh-toggle-card">
+                            <div>
+                                <label class="bh-label" for="sw-failsafe">Failsafe Mode</label>
+                                <div class="bh-field-hint"><code>--failsafe</code> • Desativa GPU e intrínsecos</div>
+                            </div>
+                            <input id="sw-failsafe" type="checkbox" role="switch" class="bh-switch" @bind="Cli.Failsafe" @bind:after="SyncCliRules" />
+                        </div>
+
+                        <div class="bh-toggle-card">
+                            <div>
+                                <label class="bh-label" for="sw-highprio">High Priority</label>
+                                <div class="bh-field-hint"><code>--highpriority</code> • Prioridade de CPU</div>
+                            </div>
+                            <input id="sw-highprio" type="checkbox" role="switch" class="bh-switch" @bind="Cli.HighPriority" />
+                        </div>
+
+                        <div class="bh-toggle-card">
+                            <div>
+                                <label class="bh-label" for="sw-fg">Foreground (Windows)</label>
+                                <div class="bh-field-hint"><code>--foreground</code> • Evita slowdown em idle</div>
+                            </div>
+                            <input id="sw-fg" type="checkbox" role="switch" class="bh-switch" @bind="Cli.Foreground" />
+                        </div>
+                    </div>
+                </fieldset>
+            </div>
+        </div>
+
+        <!-- =====================================================================
+             PÁGINA 4 (Sub-aba 4): CONTEXTO, TEMPLATES, ROPE E LORA (🔄 CLI)
+             ===================================================================== -->
+        <div class="bh-konfig-slide" role="group" aria-roledescription="slide" aria-label="4 de 6 — Contexto, Templates, RoPE e LoRA">
+            <div class="bh-slide-banner">
+                <div class="bh-title-row">
+                    <span class="bh-tag bh-tag-purple">Página 4 / 6</span>
+                    <strong style="font-size: 0.88rem;">Contexto, Templates, RoPE e LoRA</strong>
+                    <span class="bh-flag-pill">🔄 Inicialização (CLI Flags)</span>
+                </div>
+                <span class="bh-field-hint">Context Shifting, Jinja, escalonamento RoPE, adaptadores LoRA e sobrescrita GGUF.</span>
+            </div>
+
+            <div class="bh-konfig-slide-body bh-scroll">
+                <fieldset class="bh-fieldset" disabled="@Cli.HasConfigPresetLock">
+                    <legend class="bh-legend">Reuso de KV Cache &amp; Templates Instruct/Jinja</legend>
+                    <div class="bh-form-grid">
+                        <div class="bh-toggle-card @(!Cli.FastForwarding || Cli.UseSwa ? "bh-field-dimmed" : "")">
+                            <div>
+                                <label class="bh-label" for="sw-ctxshift">Context Shifting</label>
+                                <div class="bh-field-hint">OFF envia <code>--noshift</code> @(Cli.UseSwa ? "(Desativado por SWA)" : "")</div>
+                            </div>
+                            <input id="sw-ctxshift" type="checkbox" role="switch" class="bh-switch"
+                                   disabled="@(!Cli.FastForwarding || Cli.UseSwa)"
+                                   @bind="Cli.ContextShifting" />
+                        </div>
+
+                        <div class="bh-toggle-card">
+                            <div>
+                                <label class="bh-label" for="sw-ff">Fast Forwarding</label>
+                                <div class="bh-field-hint">OFF envia <code>--nofastforward</code> e desativa Shift</div>
+                            </div>
+                            <input id="sw-ff" type="checkbox" role="switch" class="bh-switch" @bind="Cli.FastForwarding" @bind:after="SyncCliRules" />
+                        </div>
+
+                        <!-- Smart Cache -->
+                        <div class="bh-field @(!Cli.FastForwarding ? "bh-field-dimmed" : "")">
+                            <label class="bh-label" for="rng-smartcache">
+                                <span>Smart Cache (Slots RAM)</span>
+                                <span class="bh-flag-pill">--smartcache</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-smartcache" type="range" class="bh-range" min="0" max="16" step="1"
+                                       disabled="@(!Cli.FastForwarding)"
+                                       style="--slider-progress: @Pct(Cli.SmartCacheSlots, 0, 16)%;"
+                                       @bind="Cli.SmartCacheSlots" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="Smart Cache Slots" min="0" max="16" step="1" disabled="@(!Cli.FastForwarding)" @bind="Cli.SmartCacheSlots" />
+                            </div>
+                            <span class="bh-field-hint">Snapshots de sessão na RAM. Requer <code>Fast Forwarding = ON</code>.</span>
+                        </div>
+
+                        <div class="bh-toggle-card">
+                            <div>
+                                <label class="bh-label" for="sw-nobos">Remover BOS Token</label>
+                                <div class="bh-field-hint"><code>--nobostoken</code> • Útil em famílias como Qwen</div>
+                            </div>
+                            <input id="sw-nobos" type="checkbox" role="switch" class="bh-switch" @bind="Cli.NoBosToken" />
+                        </div>
+
+                        <div class="bh-toggle-card">
+                            <div>
+                                <label class="bh-label" for="sw-jinja">Jinja Template</label>
+                                <div class="bh-field-hint"><code>--jinja</code> em Chat Completions</div>
+                            </div>
+                            <input id="sw-jinja" type="checkbox" role="switch" class="bh-switch" @bind="Cli.UseJinja" />
+                        </div>
+
+                        <div class="bh-toggle-card">
+                            <div>
+                                <label class="bh-label" for="sw-jinjatools">Jinja Tool Calling</label>
+                                <div class="bh-field-hint"><code>--jinjatools</code> • Tool calls via Jinja</div>
+                            </div>
+                            <input id="sw-jinjatools" type="checkbox" role="switch" class="bh-switch" @bind="Cli.UseJinjaTools" />
+                        </div>
+
+                        <!-- Chat Completions Adapter -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="inp-adapter">
+                                <span>Chat Completions Adapter</span>
+                                <span class="bh-flag-pill">--chatcompletionsadapter</span>
+                            </label>
+                            <div class="bh-input-row">
+                                <input id="inp-adapter" type="text" class="bh-input"
+                                       placeholder="Ex: AutoGuess.json"
+                                       autocorrect="off" autocapitalize="none" spellcheck="false"
+                                       @bind="Cli.ChatCompletionsAdapter" />
+                                <button type="button" class="bh-preset-chip" @onclick='() => Cli.ChatCompletionsAdapter = "AutoGuess.json"'>AutoGuess</button>
+                                <button type="button" class="bh-btn bh-btn-secondary" @onclick="BrowseAdapterAsync">Arquivo</button>
+                            </div>
+                        </div>
+
+                        <!-- Jinja Kwargs -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="inp-jinjakw">
+                                <span>Jinja Kwargs (JSON)</span>
+                                <span class="bh-flag-pill">--jinja_kwargs</span>
+                            </label>
+                            <input id="inp-jinjakw" type="text" class="bh-input"
+                                   placeholder='{"enable_thinking": false}'
+                                   aria-invalid="@(_jinjaKwargsError is not null ? "true" : "false")"
+                                   autocorrect="off" autocapitalize="none" spellcheck="false"
+                                   value="@Cli.JinjaKwargs"
+                                   @oninput="OnJinjaKwargsInput"
+                                   @onblur="ValidateJinjaKwargs" />
+                            @if (_jinjaKwargsError is not null)
+                            {
+                                <span class="bh-field-error">@_jinjaKwargsError</span>
+                            }
+                        </div>
+                    </div>
+                </fieldset>
+
+                <fieldset class="bh-fieldset" disabled="@Cli.HasConfigPresetLock">
+                    <legend class="bh-legend">RoPE Scaling, LoRA &amp; Overrides Avançados</legend>
+                    <div class="bh-form-grid">
+                        <!-- Custom RoPE Toggle -->
+                        <div class="bh-toggle-card bh-col-span-full">
+                            <div>
+                                <label class="bh-label" for="sw-customrope">Customizar RoPE Manualmente (--ropeconfig)</label>
+                                <div class="bh-field-hint">Desligado por padrão para preservar o RoPE nativo/NTK-Aware automático do GGUF (ex: Qwen3 1M).</div>
+                            </div>
+                            <input id="sw-customrope" type="checkbox" role="switch" class="bh-switch" @bind="Cli.CustomRopeEnabled" />
+                        </div>
+
+                        <!-- RoPE Freq Scale -->
+                        <div class="bh-field @(!Cli.CustomRopeEnabled ? "bh-field-dimmed" : "")">
+                            <label class="bh-label" for="rng-ropescale">
+                                <span>RoPE Freq Scale (Linear)</span>
+                                <span class="bh-flag-pill">--ropeconfig [1]</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-ropescale" type="range" class="bh-range" min="0.1" max="2.0" step="0.05"
+                                       disabled="@(!Cli.CustomRopeEnabled)"
+                                       style="--slider-progress: @Pct(Cli.RopeFreqScale, 0.1, 2.0)%;"
+                                       @bind="Cli.RopeFreqScale" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="RoPE Freq Scale" min="0.1" max="2.0" step="0.05" disabled="@(!Cli.CustomRopeEnabled)" @bind="Cli.RopeFreqScale" />
+                            </div>
+                        </div>
+
+                        <!-- RoPE Freq Base -->
+                        <div class="bh-field @(!Cli.CustomRopeEnabled ? "bh-field-dimmed" : "")">
+                            <label class="bh-label" for="rng-ropebase">
+                                <span>RoPE Freq Base (NTK-Aware)</span>
+                                <span class="bh-flag-pill">--ropeconfig [2]</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-ropebase" type="range" class="bh-range"
+                                       min="0" max="@(RopeBaseStops.Length - 1)" step="1"
+                                       disabled="@(!Cli.CustomRopeEnabled)"
+                                       value="@GetNearestStopIndex(RopeBaseStops, Cli.RopeFreqBase)"
+                                       style="--slider-progress: @Pct(GetNearestStopIndex(RopeBaseStops, Cli.RopeFreqBase), 0, RopeBaseStops.Length - 1)%;"
+                                       @oninput="OnRopeBaseStopSliderInput" />
+                                <input type="number" class="bh-num-compact" style="width: 6.8rem;" aria-label="RoPE Freq Base" min="1000" max="1000000" step="1000" disabled="@(!Cli.CustomRopeEnabled)" @bind="Cli.RopeFreqBase" />
+                            </div>
+                            <div class="bh-chip-row">
+                                @foreach (var rb in new[] { 10000, 32000, 82000, 500000, 1000000 })
+                                {
+                                    <button type="button" class="bh-preset-chip @(Cli.RopeFreqBase == rb ? "bh-preset-chip-active" : "")" disabled="@(!Cli.CustomRopeEnabled)" @onclick="() => Cli.RopeFreqBase = rb">
+                                        @(rb >= 1000000 ? "1M" : $"{rb / 1000}K")
+                                    </button>
+                                }
+                            </div>
+                        </div>
+
+                        <!-- Override Native Context -->
+                        <div class="bh-field bh-col-span-full">
+                            <label class="bh-label" for="rng-natctx">
+                                <span>Override Native Context @(Cli.OverrideNativeContext == 0 ? "(Seguir GGUF)" : $"{Cli.OverrideNativeContext:N0}")</span>
+                                <span class="bh-flag-pill">--overridenativecontext</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-natctx" type="range" class="bh-range"
+                                       min="0" max="@(NativeContextStops.Length - 1)" step="1"
+                                       value="@GetNearestStopIndex(NativeContextStops, Cli.OverrideNativeContext)"
+                                       style="--slider-progress: @Pct(GetNearestStopIndex(NativeContextStops, Cli.OverrideNativeContext), 0, NativeContextStops.Length - 1)%;"
+                                       @oninput="OnNativeContextStopSliderInput" />
+                                <input type="number" class="bh-num-compact" style="width: 6.8rem;" aria-label="Override Native Context" min="0" max="262144" step="512" @bind="Cli.OverrideNativeContext" />
+                            </div>
+                        </div>
+
+                        <!-- Text LoRA -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="inp-lora">
+                                <span>Text LoRA (.gguf)</span>
+                                <span class="bh-flag-pill">--lora</span>
+                            </label>
+                            <div class="bh-input-row">
+                                <input id="inp-lora" type="text" class="bh-input"
+                                       placeholder="Opcional"
+                                       autocorrect="off" autocapitalize="none" spellcheck="false"
+                                       @bind="Cli.LoraPath" />
+                                <button type="button" class="bh-btn bh-btn-secondary" @onclick="BrowseLoraAsync">Arquivo</button>
+                            </div>
+                        </div>
+
+                        <!-- Text LoRA Mult -->
+                        <div class="bh-field @(string.IsNullOrWhiteSpace(Cli.LoraPath) ? "bh-field-dimmed" : "")">
+                            <label class="bh-label" for="rng-loramult">
+                                <span>Text LoRA Multiplier</span>
+                                <span class="bh-flag-pill">--loramult</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-loramult" type="range" class="bh-range" min="0" max="2" step="0.05"
+                                       disabled="@string.IsNullOrWhiteSpace(Cli.LoraPath)"
+                                       style="--slider-progress: @Pct(Cli.LoraMult, 0, 2)%;"
+                                       @bind="Cli.LoraMult" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="Text LoRA Multiplier" min="0" max="2" step="0.05" disabled="@string.IsNullOrWhiteSpace(Cli.LoraPath)" @bind="Cli.LoraMult" />
+                            </div>
+                        </div>
+
+                        <!-- Default Gen Amount -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="rng-defgen">
+                                <span>Default Gen Amount</span>
+                                <span class="bh-flag-pill">--defaultgenamt</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-defgen" type="range" class="bh-range" min="0" max="8192" step="64"
+                                       style="--slider-progress: @Pct(Cli.DefaultGenAmount, 0, 8192)%;"
+                                       @bind="Cli.DefaultGenAmount" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="Default Gen Amount" min="0" max="8192" step="64" @bind="Cli.DefaultGenAmount" />
+                            </div>
+                        </div>
+
+                        <!-- Gen Defaults JSON -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="inp-gendef">
+                                <span>Gen Defaults JSON</span>
+                                <span class="bh-flag-pill">--gendefaults</span>
+                            </label>
+                            <input id="inp-gendef" type="text" class="bh-input"
+                                   placeholder='{"temperature": 0.7}'
+                                   aria-invalid="@(_genDefaultsError is not null ? "true" : "false")"
+                                   autocorrect="off" autocapitalize="none" spellcheck="false"
+                                   value="@Cli.GenDefaultsJson"
+                                   @oninput="OnGenDefaultsInput"
+                                   @onblur="ValidateGenDefaults" />
+                            @if (_genDefaultsError is not null)
+                            {
+                                <span class="bh-field-error">@_genDefaultsError</span>
+                            }
+                        </div>
+
+                        <div class="bh-toggle-card">
+                            <div>
+                                <label class="bh-label" for="sw-gendefov">Sobrescrever Payload</label>
+                                <div class="bh-field-hint"><code>--gendefaultsoverwrite</code></div>
+                            </div>
+                            <input id="sw-gendefov" type="checkbox" role="switch" class="bh-switch" @bind="Cli.GenDefaultsOverwrite" />
+                        </div>
+
+                        <div class="bh-toggle-card">
+                            <div>
+                                <label class="bh-label" for="sw-cfg">Guidance (CFG)</label>
+                                <div class="bh-field-hint"><code>--enableguidance</code> • Dobra uso de KV</div>
+                            </div>
+                            <input id="sw-cfg" type="checkbox" role="switch" class="bh-switch" @bind="Cli.EnableGuidance" />
+                        </div>
+
+                        <!-- Override KV -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="inp-ovkv">
+                                <span>Override KV Metadata</span>
+                                <span class="bh-flag-pill">--overridekv</span>
+                            </label>
+                            <input id="inp-ovkv" type="text" class="bh-input"
+                                   placeholder="key=type:value"
+                                   autocorrect="off" autocapitalize="none" spellcheck="false"
+                                   @bind="Cli.OverrideKv" />
+                        </div>
+
+                        <!-- Override Tensors -->
+                        <div class="bh-field @(Cli.Autofit ? "bh-field-dimmed" : "")">
+                            <label class="bh-label" for="inp-ovtensors">
+                                <span>Override Tensors @(Cli.Autofit ? "(Bloqueado por Autofit)" : "")</span>
+                                <span class="bh-flag-pill">--overridetensors</span>
+                            </label>
+                            <input id="inp-ovtensors" type="text" class="bh-input"
+                                   disabled="@Cli.Autofit"
+                                   placeholder="pattern=buffertype"
+                                   autocorrect="off" autocapitalize="none" spellcheck="false"
+                                   @bind="Cli.OverrideTensors" />
+                        </div>
+                    </div>
+                </fieldset>
+            </div>
+        </div>
+
+        <!-- =====================================================================
+             PÁGINA 5 (Sub-aba 5): MULTIMODAL, ÁUDIO, EMBEDDINGS E DRAFT (🔄 CLI)
+             ===================================================================== -->
+        <div class="bh-konfig-slide" role="group" aria-roledescription="slide" aria-label="5 de 6 — Multimodal, Áudio, Embeddings e Draft">
+            <div class="bh-slide-banner">
+                <div class="bh-title-row">
+                    <span class="bh-tag bh-tag-purple">Página 5 / 6</span>
+                    <strong style="font-size: 0.88rem;">Multimodal, Áudio, Embeddings e Draft</strong>
+                    <span class="bh-flag-pill">🔄 Inicialização (CLI Flags)</span>
+                </div>
+                <span class="bh-field-hint">Visão MMProj, transcrição Whisper, narração TTS, Embeddings e Speculative Decoding.</span>
+            </div>
+
+            <div class="bh-konfig-slide-body bh-scroll">
+                <fieldset class="bh-fieldset" disabled="@Cli.HasConfigPresetLock">
+                    <legend class="bh-legend">Visão Multimodal (MMProj) &amp; Transcrição (Whisper)</legend>
+                    <div class="bh-form-grid">
+                        <div class="bh-field">
+                            <label class="bh-label" for="inp-mmproj">
+                                <span>MMProj (Visão / Áudio .gguf)</span>
+                                <span class="bh-flag-pill">--mmproj</span>
+                            </label>
+                            <div class="bh-input-row">
+                                <input id="inp-mmproj" type="text" class="bh-input" autocorrect="off" autocapitalize="none" spellcheck="false" @bind="Cli.MmprojPath" />
+                                <button type="button" class="bh-btn bh-btn-secondary" @onclick="BrowseMmprojAsync">Arquivo</button>
+                            </div>
+                        </div>
+
+                        <div class="bh-field">
+                            <label class="bh-label" for="inp-whisper">
+                                <span>Whisper Model (STT .bin)</span>
+                                <span class="bh-flag-pill">--whispermodel</span>
+                            </label>
+                            <div class="bh-input-row">
+                                <input id="inp-whisper" type="text" class="bh-input" autocorrect="off" autocapitalize="none" spellcheck="false" @bind="Cli.WhisperModelPath" />
+                                <button type="button" class="bh-btn bh-btn-secondary" @onclick="BrowseWhisperAsync">Arquivo</button>
+                            </div>
+                        </div>
+
+                        <div class="bh-toggle-card @(string.IsNullOrWhiteSpace(Cli.MmprojPath) ? "bh-field-dimmed" : "")">
+                            <div>
+                                <label class="bh-label" for="sw-mmprojcpu">MMProj na CPU</label>
+                                <div class="bh-field-hint"><code>--mmprojcpu</code> • Economiza VRAM</div>
+                            </div>
+                            <input id="sw-mmprojcpu" type="checkbox" role="switch" class="bh-switch" disabled="@string.IsNullOrWhiteSpace(Cli.MmprojPath)" @bind="Cli.MmprojCpu" />
+                        </div>
+
+                        <div class="bh-field @(string.IsNullOrWhiteSpace(Cli.MmprojPath) ? "bh-field-dimmed" : "")">
+                            <label class="bh-label" for="rng-visres">
+                                <span>Vision Max Res (px)</span>
+                                <span class="bh-flag-pill">--visionmaxres</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-visres" type="range" class="bh-range" min="512" max="2048" step="64"
+                                       disabled="@string.IsNullOrWhiteSpace(Cli.MmprojPath)"
+                                       style="--slider-progress: @Pct(Cli.VisionMaxRes, 512, 2048)%;"
+                                       @bind="Cli.VisionMaxRes" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="Vision Max Res" min="512" max="2048" step="64" disabled="@string.IsNullOrWhiteSpace(Cli.MmprojPath)" @bind="Cli.VisionMaxRes" />
+                            </div>
+                        </div>
+                    </div>
+                </fieldset>
+
+                <fieldset class="bh-fieldset" disabled="@Cli.HasConfigPresetLock">
+                    <legend class="bh-legend">Narração Text-To-Speech (Kokoro / Qwen3TTS / OuteTTS)</legend>
+                    <div class="bh-form-grid">
+                        <div class="bh-field">
+                            <label class="bh-label" for="inp-tts">
+                                <span>TTS Model (.gguf)</span>
+                                <span class="bh-flag-pill">--ttsmodel</span>
+                            </label>
+                            <div class="bh-input-row">
+                                <input id="inp-tts" type="text" class="bh-input" autocorrect="off" autocapitalize="none" spellcheck="false" @bind="Cli.TtsModelPath" />
+                                <button type="button" class="bh-btn bh-btn-secondary" @onclick="BrowseTtsModelAsync">Arquivo</button>
+                            </div>
+                        </div>
+
+                        <div class="bh-field @(string.IsNullOrWhiteSpace(Cli.TtsModelPath) ? "bh-field-dimmed" : "")">
+                            <label class="bh-label" for="inp-ttswav">
+                                <span>TTS WavTokenizer (.gguf)</span>
+                                <span class="bh-flag-pill">--ttswavtokenizer</span>
+                            </label>
+                            <div class="bh-input-row">
+                                <input id="inp-ttswav" type="text" class="bh-input" disabled="@string.IsNullOrWhiteSpace(Cli.TtsModelPath)" autocorrect="off" autocapitalize="none" spellcheck="false" @bind="Cli.TtsWavTokenizerPath" />
+                                <button type="button" class="bh-btn bh-btn-secondary" disabled="@string.IsNullOrWhiteSpace(Cli.TtsModelPath)" @onclick="BrowseTtsTokenizerAsync">Arquivo</button>
+                            </div>
+                        </div>
+
+                        <div class="bh-field @(string.IsNullOrWhiteSpace(Cli.TtsModelPath) ? "bh-field-dimmed" : "")">
+                            <label class="bh-label" for="inp-ttsdir">
+                                <span>TTS Voices Dir (.wav 5–10s)</span>
+                                <span class="bh-flag-pill">--ttsdir</span>
+                            </label>
+                            <div class="bh-input-row">
+                                <input id="inp-ttsdir" type="text" class="bh-input" disabled="@string.IsNullOrWhiteSpace(Cli.TtsModelPath)" autocorrect="off" autocapitalize="none" spellcheck="false" @bind="Cli.TtsVoicesDir" />
+                                <button type="button" class="bh-btn bh-btn-secondary" disabled="@string.IsNullOrWhiteSpace(Cli.TtsModelPath)" @onclick="BrowseTtsDirAsync">Pasta</button>
+                            </div>
+                        </div>
+
+                        <div class="bh-toggle-card @(string.IsNullOrWhiteSpace(Cli.TtsModelPath) ? "bh-field-dimmed" : "")">
+                            <div>
+                                <label class="bh-label" for="sw-ttsgpu">TTS na GPU</label>
+                                <div class="bh-field-hint"><code>--ttsgpu</code> • Recomendado c/ Qwen3TTS</div>
+                            </div>
+                            <input id="sw-ttsgpu" type="checkbox" role="switch" class="bh-switch" disabled="@string.IsNullOrWhiteSpace(Cli.TtsModelPath)" @bind="Cli.TtsGpu" />
+                        </div>
+
+                        <div class="bh-field @(string.IsNullOrWhiteSpace(Cli.TtsModelPath) ? "bh-field-dimmed" : "")">
+                            <label class="bh-label" for="rng-ttsthreads">
+                                <span>TTS Threads</span>
+                                <span class="bh-flag-pill">--ttsthreads</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-ttsthreads" type="range" class="bh-range" min="0" max="32" step="1"
+                                       disabled="@string.IsNullOrWhiteSpace(Cli.TtsModelPath)"
+                                       style="--slider-progress: @Pct(Cli.TtsThreads, 0, 32)%;"
+                                       @bind="Cli.TtsThreads" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="TTS Threads" min="0" max="32" step="1" disabled="@string.IsNullOrWhiteSpace(Cli.TtsModelPath)" @bind="Cli.TtsThreads" />
+                            </div>
+                        </div>
+
+                        <div class="bh-field @(string.IsNullOrWhiteSpace(Cli.TtsModelPath) ? "bh-field-dimmed" : "")">
+                            <label class="bh-label" for="rng-ttsmaxlen">
+                                <span>TTS Max Audio Tokens</span>
+                                <span class="bh-flag-pill">--ttsmaxlen</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-ttsmaxlen" type="range" class="bh-range" min="256" max="8192" step="128"
+                                       disabled="@string.IsNullOrWhiteSpace(Cli.TtsModelPath)"
+                                       style="--slider-progress: @Pct(Cli.TtsMaxLen, 256, 8192)%;"
+                                       @bind="Cli.TtsMaxLen" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="TTS Max Audio Tokens" min="256" max="8192" step="128" disabled="@string.IsNullOrWhiteSpace(Cli.TtsModelPath)" @bind="Cli.TtsMaxLen" />
+                            </div>
+                        </div>
+                    </div>
+                </fieldset>
+
+                <fieldset class="bh-fieldset" disabled="@Cli.HasConfigPresetLock">
+                    <legend class="bh-legend">Embeddings Vetoriais &amp; Speculative Decoding (Draft)</legend>
+                    <div class="bh-form-grid">
+                        <div class="bh-field">
+                            <label class="bh-label" for="inp-embed">
+                                <span>Embeddings Model (.gguf)</span>
+                                <span class="bh-flag-pill">--embeddingsmodel</span>
+                            </label>
+                            <div class="bh-input-row">
+                                <input id="inp-embed" type="text" class="bh-input" autocorrect="off" autocapitalize="none" spellcheck="false" @bind="Cli.EmbeddingsModelPath" />
+                                <button type="button" class="bh-btn bh-btn-secondary" @onclick="BrowseEmbeddingsAsync">Arquivo</button>
+                            </div>
+                        </div>
+
+                        <div class="bh-field @(string.IsNullOrWhiteSpace(Cli.EmbeddingsModelPath) ? "bh-field-dimmed" : "")">
+                            <label class="bh-label" for="rng-embctx">
+                                <span>Embeddings Max Ctx</span>
+                                <span class="bh-flag-pill">--embeddingsmaxctx</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-embctx" type="range" class="bh-range" min="0" max="8192" step="128"
+                                       disabled="@string.IsNullOrWhiteSpace(Cli.EmbeddingsModelPath)"
+                                       style="--slider-progress: @Pct(Cli.EmbeddingsMaxCtx, 0, 8192)%;"
+                                       @bind="Cli.EmbeddingsMaxCtx" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="Embeddings Max Ctx" min="0" max="8192" step="128" disabled="@string.IsNullOrWhiteSpace(Cli.EmbeddingsModelPath)" @bind="Cli.EmbeddingsMaxCtx" />
+                            </div>
+                        </div>
+
+                        <div class="bh-toggle-card bh-col-span-full @(string.IsNullOrWhiteSpace(Cli.EmbeddingsModelPath) ? "bh-field-dimmed" : "")">
+                            <div>
+                                <label class="bh-label" for="sw-embgpu">Embeddings na GPU</label>
+                                <div class="bh-field-hint"><code>--embeddingsgpu</code></div>
+                            </div>
+                            <input id="sw-embgpu" type="checkbox" role="switch" class="bh-switch" disabled="@string.IsNullOrWhiteSpace(Cli.EmbeddingsModelPath)" @bind="Cli.EmbeddingsGpu" />
+                        </div>
+
+                        <div class="bh-field">
+                            <label class="bh-label" for="inp-draft">
+                                <span>Draft Model (.gguf)</span>
+                                <span class="bh-flag-pill">--draftmodel</span>
+                            </label>
+                            <div class="bh-input-row">
+                                <input id="inp-draft" type="text" class="bh-input" autocorrect="off" autocapitalize="none" spellcheck="false" @bind="Cli.DraftModelPath" />
+                                <button type="button" class="bh-btn bh-btn-secondary" @onclick="BrowseDraftAsync">Arquivo</button>
+                            </div>
+                        </div>
+
+                        <div class="bh-field @(string.IsNullOrWhiteSpace(Cli.DraftModelPath) ? "bh-field-dimmed" : "")">
+                            <label class="bh-label" for="rng-draftamt">
+                                <span>Draft Amount (Tokens)</span>
+                                <span class="bh-flag-pill">--draftamount</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-draftamt" type="range" class="bh-range" min="1" max="32" step="1"
+                                       disabled="@string.IsNullOrWhiteSpace(Cli.DraftModelPath)"
+                                       style="--slider-progress: @Pct(Cli.DraftAmount, 1, 32)%;"
+                                       @bind="Cli.DraftAmount" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="Draft Amount" min="1" max="32" step="1" disabled="@string.IsNullOrWhiteSpace(Cli.DraftModelPath)" @bind="Cli.DraftAmount" />
+                            </div>
+                        </div>
+
+                        <div class="bh-field @(string.IsNullOrWhiteSpace(Cli.DraftModelPath) ? "bh-field-dimmed" : "")">
+                            <label class="bh-label" for="rng-draftlayers">
+                                <span>Draft GPU Layers @(Cli.DraftGpuLayers < 0 ? "(Full Offload)" : "")</span>
+                                <span class="bh-flag-pill">--draftgpulayers</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-draftlayers" type="range" class="bh-range" min="-1" max="128" step="1"
+                                       disabled="@string.IsNullOrWhiteSpace(Cli.DraftModelPath)"
+                                       style="--slider-progress: @Pct(Cli.DraftGpuLayers, -1, 128)%;"
+                                       @bind="Cli.DraftGpuLayers" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="Draft GPU Layers" min="-1" max="128" step="1" disabled="@string.IsNullOrWhiteSpace(Cli.DraftModelPath)" @bind="Cli.DraftGpuLayers" />
+                            </div>
+                        </div>
+
+                        <div class="bh-field @(string.IsNullOrWhiteSpace(Cli.DraftModelPath) ? "bh-field-dimmed" : "")">
+                            <label class="bh-label" for="inp-draftsplit">
+                                <span>Draft GPU Split</span>
+                                <span class="bh-flag-pill">--draftgpusplit</span>
+                            </label>
+                            <input id="inp-draftsplit" type="text" class="bh-input"
+                                   disabled="@string.IsNullOrWhiteSpace(Cli.DraftModelPath)"
+                                   placeholder="Ex: 7 3"
+                                   autocorrect="off" autocapitalize="none" spellcheck="false"
+                                   @bind="Cli.DraftGpuSplit" />
+                        </div>
+                    </div>
+                </fieldset>
+            </div>
+        </div>
+
+        <!-- =====================================================================
+             PÁGINA 6 (Sub-aba 7): REDE, SEGURANÇA, MCP, ADMIN E DEBUG (🔄 CLI)
+             ===================================================================== -->
+        <div class="bh-konfig-slide" role="group" aria-roledescription="slide" aria-label="6 de 6 — Rede, Segurança, MCP, Admin e Debug">
+            <div class="bh-slide-banner">
+                <div class="bh-title-row">
+                    <span class="bh-tag bh-tag-purple">Página 6 / 6</span>
+                    <strong style="font-size: 0.88rem;">Rede, Segurança, MCP, Admin e Debug</strong>
+                    <span class="bh-flag-pill">🔄 Inicialização (CLI Flags)</span>
+                </div>
+                <span class="bh-field-hint">Endpoint local, servidores MCP, autenticação, hotswap Admin/Router e diagnóstico.</span>
+            </div>
+
+            <div class="bh-konfig-slide-body bh-scroll">
+                <fieldset class="bh-fieldset" disabled="@Cli.HasConfigPresetLock">
+                    <legend class="bh-legend">Rede, MCP Tool Calling &amp; Segurança</legend>
+                    <div class="bh-form-grid">
+                        <!-- Host IP -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="inp-host">
+                                <span>Host IP</span>
+                                <span class="bh-flag-pill">--host</span>
+                            </label>
+                            <div class="bh-input-row">
+                                <input id="inp-host" type="text" class="bh-input"
+                                       autocorrect="off" autocapitalize="none" spellcheck="false"
+                                       @bind="Cli.Host" />
+                                <button type="button" class="bh-preset-chip @(Cli.Host == "127.0.0.1" ? "bh-preset-chip-active" : "")" @onclick='() => Cli.Host = "127.0.0.1"'>Local</button>
+                                <button type="button" class="bh-preset-chip @(Cli.Host == "0.0.0.0" ? "bh-preset-chip-active" : "")" @onclick='() => Cli.Host = "0.0.0.0"'>LAN</button>
+                            </div>
+                        </div>
+
+                        <!-- Porta -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="inp-port">
+                                <span>Porta HTTP</span>
+                                <span class="bh-flag-pill">--port</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input type="range" class="bh-range" min="1024" max="65535" step="1"
+                                       aria-label="Deslizador de Porta HTTP"
+                                       style="--slider-progress: @Pct(Cli.Port, 1024, 65535)%;"
+                                       @bind="Cli.Port" @bind:event="oninput" />
+                                <input id="inp-port" type="number" class="bh-num-compact" min="1024" max="65535" step="1" @bind="Cli.Port" />
+                            </div>
+                            <span class="bh-field-hint">Endpoint ativo: <code>@Engine.GetBaseEndpointUrl()</code></span>
+                        </div>
+
+                        <!-- MCP Config -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="inp-mcp">
+                                <span>MCP Config (mcp.json)</span>
+                                <span class="bh-flag-pill">--mcpfile</span>
+                            </label>
+                            <div class="bh-input-row">
+                                <input id="inp-mcp" type="text" class="bh-input"
+                                       placeholder="Servidores STDIO/HTTP MCP compatíveis"
+                                       autocorrect="off" autocapitalize="none" spellcheck="false"
+                                       @bind="Cli.McpFilePath" />
+                                <button type="button" class="bh-btn bh-btn-secondary" @onclick="BrowseMcpAsync">Arquivo</button>
+                            </div>
+                        </div>
+
+                        <!-- Senha / API Key -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="inp-pwd">
+                                <span>Senha / API Key</span>
+                                <span class="bh-flag-pill">--password</span>
+                            </label>
+                            <div class="bh-input-row">
+                                <input id="inp-pwd"
+                                       type="@(_showApiPassword ? "text" : "password")"
+                                       class="bh-input"
+                                       autocomplete="off"
+                                       @bind="Cli.Password" />
+                                <button type="button"
+                                        class="bh-btn bh-btn-secondary"
+                                        aria-pressed="@(_showApiPassword ? "true" : "false")"
+                                        aria-label="Mostrar ou ocultar senha da API"
+                                        @onclick="() => _showApiPassword = !_showApiPassword">
+                                    @(_showApiPassword ? "Ocultar" : "Mostrar")
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="bh-toggle-card">
+                            <div>
+                                <label class="bh-label" for="sw-tunnel">Remote Tunnel (Cloudflare)</label>
+                                <div class="bh-field-hint"><code>--remotetunnel</code></div>
+                            </div>
+                            <input id="sw-tunnel" type="checkbox" role="switch" class="bh-switch" @bind="Cli.RemoteTunnel" />
+                        </div>
+
+                        <div class="bh-toggle-card">
+                            <div>
+                                <label class="bh-label" for="sw-websearch">WebSearch Proxy</label>
+                                <div class="bh-field-hint"><code>--websearch</code> • DuckDuckGo local</div>
+                            </div>
+                            <input id="sw-websearch" type="checkbox" role="switch" class="bh-switch" @bind="Cli.WebSearch" />
+                        </div>
+
+                        <!-- SSL Cert & Key -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="inp-sslcert">
+                                <span>SSL Cert (.pem)</span>
+                                <span class="bh-flag-pill">--ssl [1]</span>
+                            </label>
+                            <div class="bh-input-row">
+                                <input id="inp-sslcert" type="text" class="bh-input" autocorrect="off" autocapitalize="none" spellcheck="false" @bind="Cli.SslCertPath" />
+                                <button type="button" class="bh-btn bh-btn-secondary" @onclick="BrowseSslCertAsync">Arquivo</button>
+                            </div>
+                        </div>
+
+                        <div class="bh-field">
+                            <label class="bh-label" for="inp-sslkey">
+                                <span>SSL Key (.pem sem senha)</span>
+                                <span class="bh-flag-pill">--ssl [2]</span>
+                            </label>
+                            <div class="bh-input-row">
+                                <input id="inp-sslkey" type="text" class="bh-input" autocorrect="off" autocapitalize="none" spellcheck="false" @bind="Cli.SslKeyPath" />
+                                <button type="button" class="bh-btn bh-btn-secondary" @onclick="BrowseSslKeyAsync">Arquivo</button>
+                            </div>
+                        </div>
+
+                        <!-- Limites de Segurança & Sessão -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="rng-ratelimit">
+                                <span>Rate Limit (s)</span>
+                                <span class="bh-flag-pill">--ratelimit</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-ratelimit" type="range" class="bh-range" min="0" max="60" step="1"
+                                       style="--slider-progress: @Pct(Cli.RateLimitSeconds, 0, 60)%;"
+                                       @bind="Cli.RateLimitSeconds" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="Rate Limit em segundos" min="0" max="60" step="1" @bind="Cli.RateLimitSeconds" />
+                            </div>
+                        </div>
+
+                        <div class="bh-field">
+                            <label class="bh-label" for="rng-maxreq">
+                                <span>Max Request Size (MB)</span>
+                                <span class="bh-flag-pill">--maxrequestsize</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-maxreq" type="range" class="bh-range" min="0" max="512" step="8"
+                                       style="--slider-progress: @Pct(Cli.MaxRequestSizeMb, 0, 512)%;"
+                                       @bind="Cli.MaxRequestSizeMb" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="Max Request Size em MB" min="0" max="512" step="8" @bind="Cli.MaxRequestSizeMb" />
+                            </div>
+                        </div>
+
+                        <div class="bh-field">
+                            <label class="bh-label" for="rng-genlimit">
+                                <span>Gen Limit (Teto de Tokens)</span>
+                                <span class="bh-flag-pill">--genlimit</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-genlimit" type="range" class="bh-range" min="0" max="16384" step="128"
+                                       style="--slider-progress: @Pct(Cli.GenLimitTokens, 0, 16384)%;"
+                                       @bind="Cli.GenLimitTokens" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="Gen Limit" min="0" max="16384" step="128" @bind="Cli.GenLimitTokens" />
+                            </div>
+                        </div>
+
+                        <!-- Multiuser Limit (Corrigido conforme Wiki p. 14: -1 = Padrão ativo, 0 = Desativa fila) -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="rng-multiuser">
+                                <span>Multiuser Limit @(Cli.MultiuserLimit < 0 ? "(Padrão Ativo)" : Cli.MultiuserLimit == 0 ? "(Desativado)" : $"({Cli.MultiuserLimit} usuários)")</span>
+                                <span class="bh-flag-pill">--multiuser</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-multiuser" type="range" class="bh-range" min="-1" max="64" step="1"
+                                       style="--slider-progress: @Pct(Cli.MultiuserLimit, -1, 64)%;"
+                                       @bind="Cli.MultiuserLimit" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="Multiuser Limit" min="-1" max="64" step="1" @bind="Cli.MultiuserLimit" />
+                            </div>
+                            <span class="bh-field-hint"><code>-1</code> mantém multiusuário padrão; <code>0</code> envia <code>--multiuser 0</code> (desativa).</span>
+                        </div>
+
+                        <div class="bh-toggle-card">
+                            <div>
+                                <label class="bh-label" for="sw-nocert">SSL NoCertify</label>
+                                <div class="bh-field-hint"><code>--nocertify</code></div>
+                            </div>
+                            <input id="sw-nocert" type="checkbox" role="switch" class="bh-switch" @bind="Cli.NoCertify" />
+                        </div>
+
+                        <div class="bh-toggle-card">
+                            <div>
+                                <label class="bh-label" for="sw-mp">Multiplayer Session</label>
+                                <div class="bh-field-hint"><code>--multiplayer</code></div>
+                            </div>
+                            <input id="sw-mp" type="checkbox" role="switch" class="bh-switch" @bind="Cli.Multiplayer" />
+                        </div>
+
+                        <div class="bh-field">
+                            <label class="bh-label" for="inp-preload">
+                                <span>Preload Story (.json)</span>
+                                <span class="bh-flag-pill">--preloadstory</span>
+                            </label>
+                            <div class="bh-input-row">
+                                <input id="inp-preload" type="text" class="bh-input" autocorrect="off" autocapitalize="none" spellcheck="false" @bind="Cli.PreloadStoryPath" />
+                                <button type="button" class="bh-btn bh-btn-secondary" @onclick="BrowsePreloadStoryAsync">Arquivo</button>
+                            </div>
+                        </div>
+
+                        <div class="bh-field">
+                            <label class="bh-label" for="inp-savedata">
+                                <span>SaveData File (.db)</span>
+                                <span class="bh-flag-pill">--savedatafile</span>
+                            </label>
+                            <div class="bh-input-row">
+                                <input id="inp-savedata" type="text" class="bh-input" autocorrect="off" autocapitalize="none" spellcheck="false" @bind="Cli.SaveDataFilePath" />
+                                <button type="button" class="bh-btn bh-btn-secondary" @onclick="BrowseSaveDataAsync">Arquivo</button>
+                            </div>
+                        </div>
+                    </div>
+                </fieldset>
+
+                <fieldset class="bh-fieldset" disabled="@Cli.HasConfigPresetLock">
+                    <legend class="bh-legend">Admin Mode, Hotswap Router, Debug &amp; AI Horde</legend>
+                    <div class="bh-form-grid">
+                        <div class="bh-toggle-card">
+                            <div>
+                                <label class="bh-label" for="sw-admin">Admin Mode</label>
+                                <div class="bh-field-hint"><code>--admin</code> • Troca de modelos em runtime</div>
+                            </div>
+                            <input id="sw-admin" type="checkbox" role="switch" class="bh-switch" @bind="Cli.AdminMode" @bind:after="SyncCliRules" />
+                        </div>
+
+                        <div class="bh-toggle-card @(!Cli.AdminMode ? "bh-field-dimmed" : "")">
+                            <div>
+                                <label class="bh-label" for="sw-router">Router Mode</label>
+                                <div class="bh-field-hint"><code>--routermode</code> • Exige Admin = ON</div>
+                            </div>
+                            <input id="sw-router" type="checkbox" role="switch" class="bh-switch" disabled="@(!Cli.AdminMode)" @bind="Cli.RouterMode" @bind:after="SyncCliRules" />
+                        </div>
+
+                        <div class="bh-toggle-card @(!Cli.AdminMode || !Cli.RouterMode ? "bh-field-dimmed" : "")">
+                            <div>
+                                <label class="bh-label" for="sw-autoswap">Autoswap Mode</label>
+                                <div class="bh-field-hint"><code>--autoswapmode</code> • Exige Admin + Router</div>
+                            </div>
+                            <input id="sw-autoswap" type="checkbox" role="switch" class="bh-switch" disabled="@(!Cli.AdminMode || !Cli.RouterMode)" @bind="Cli.AutoswapMode" />
+                        </div>
+
+                        <div class="bh-field @(!Cli.AdminMode ? "bh-field-dimmed" : "")">
+                            <label class="bh-label" for="rng-adminidle">
+                                <span>Admin Idle Unload (s)</span>
+                                <span class="bh-flag-pill">--adminunloadtimeout</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-adminidle" type="range" class="bh-range" min="0" max="3600" step="30"
+                                       disabled="@(!Cli.AdminMode)"
+                                       style="--slider-progress: @Pct(Cli.AdminUnloadTimeout, 0, 3600)%;"
+                                       @bind="Cli.AdminUnloadTimeout" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="Admin Idle Unload em segundos" min="0" max="3600" step="30" disabled="@(!Cli.AdminMode)" @bind="Cli.AdminUnloadTimeout" />
+                            </div>
+                        </div>
+
+                        <div class="bh-field @(!Cli.AdminMode ? "bh-field-dimmed" : "")">
+                            <label class="bh-label" for="inp-admindir">
+                                <span>Admin Dir (.kcpps)</span>
+                                <span class="bh-flag-pill">--admindir</span>
+                            </label>
+                            <div class="bh-input-row">
+                                <input id="inp-admindir" type="text" class="bh-input" disabled="@(!Cli.AdminMode)" autocorrect="off" autocapitalize="none" spellcheck="false" @bind="Cli.AdminDir" />
+                                <button type="button" class="bh-btn bh-btn-secondary" disabled="@(!Cli.AdminMode)" @onclick="BrowseAdminDirAsync">Pasta</button>
+                            </div>
+                        </div>
+
+                        <div class="bh-field @(!Cli.AdminMode ? "bh-field-dimmed" : "")">
+                            <label class="bh-label" for="inp-adminpwd">
+                                <span>Admin Password</span>
+                                <span class="bh-flag-pill">--adminpassword</span>
+                            </label>
+                            <div class="bh-input-row">
+                                <input id="inp-adminpwd" type="@(_showAdminPassword ? "text" : "password")" class="bh-input" disabled="@(!Cli.AdminMode)" autocomplete="off" @bind="Cli.AdminPassword" />
+                                <button type="button" class="bh-btn bh-btn-secondary" disabled="@(!Cli.AdminMode)" aria-pressed="@(_showAdminPassword ? "true" : "false")" @onclick="() => _showAdminPassword = !_showAdminPassword">
+                                    @(_showAdminPassword ? "Ocultar" : "Mostrar")
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="bh-toggle-card">
+                            <div>
+                                <label class="bh-label" for="sw-quiet">Quiet Mode</label>
+                                <div class="bh-field-hint"><code>--quiet</code> • Oculta prompts no terminal</div>
+                            </div>
+                            <input id="sw-quiet" type="checkbox" role="switch" class="bh-switch" @bind="Cli.QuietMode" />
+                        </div>
+
+                        <div class="bh-field">
+                            <label class="bh-label" for="sel-debug">
+                                <span>Debug Mode</span>
+                                <span class="bh-flag-pill">--debugmode</span>
+                            </label>
+                            <select id="sel-debug" class="bh-select" @bind="Cli.DebugMode">
+                                <option value="0">0 — Desativado</option>
+                                <option value="1">1 — Logs de diagnóstico ativos</option>
+                                <option value="2">2 — Verbose / Payloads detalhados</option>
+                            </select>
+                        </div>
+
+                        <div class="bh-field bh-col-span-full">
+                            <label class="bh-label" for="inp-onready">
+                                <span>OnReady Shell Command</span>
+                                <span class="bh-flag-pill">--onready</span>
+                            </label>
+                            <input id="inp-onready" type="text" class="bh-input"
+                                   placeholder="Comando executado após carregamento do modelo"
+                                   autocorrect="off" autocapitalize="none" spellcheck="false"
+                                   @bind="Cli.OnReadyCommand" />
+                        </div>
+
+                        <!-- AI Horde Worker -->
+                        <div class="bh-field">
+                            <label class="bh-label" for="inp-hordemodel">
+                                <span>Horde Display Model</span>
+                                <span class="bh-flag-pill">--hordemodelname</span>
+                            </label>
+                            <input id="inp-hordemodel" type="text" class="bh-input" autocorrect="off" autocapitalize="none" spellcheck="false" @bind="Cli.HordeModelName" />
+                        </div>
+
+                        <div class="bh-field">
+                            <label class="bh-label" for="inp-hordeworker">
+                                <span>Horde Worker Name</span>
+                                <span class="bh-flag-pill">--hordeworkername</span>
+                            </label>
+                            <input id="inp-hordeworker" type="text" class="bh-input" autocorrect="off" autocapitalize="none" spellcheck="false" @bind="Cli.HordeWorkerName" />
+                        </div>
+
+                        <div class="bh-field">
+                            <label class="bh-label" for="inp-hordekey">
+                                <span>Horde API Key</span>
+                                <span class="bh-flag-pill">--hordekey</span>
+                            </label>
+                            <div class="bh-input-row">
+                                <input id="inp-hordekey" type="@(_showHordeKey ? "text" : "password")" class="bh-input" autocomplete="off" @bind="Cli.HordeKey" />
+                                <button type="button" class="bh-btn bh-btn-secondary" aria-pressed="@(_showHordeKey ? "true" : "false")" @onclick="() => _showHordeKey = !_showHordeKey">
+                                    @(_showHordeKey ? "Ocultar" : "Mostrar")
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="bh-field">
+                            <label class="bh-label" for="rng-hordectx">
+                                <span>Horde Max Ctx @(Cli.HordeMaxCtx == 0 ? "(= Context Size)" : "")</span>
+                                <span class="bh-flag-pill">--hordemaxctx</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-hordectx" type="range" class="bh-range" min="0" max="32768" step="512"
+                                       style="--slider-progress: @Pct(Cli.HordeMaxCtx, 0, 32768)%;"
+                                       @bind="Cli.HordeMaxCtx" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="Horde Max Ctx" min="0" max="32768" step="512" @bind="Cli.HordeMaxCtx" />
+                            </div>
+                        </div>
+
+                        <div class="bh-field">
+                            <label class="bh-label" for="rng-hordegen">
+                                <span>Horde Gen Length</span>
+                                <span class="bh-flag-pill">--hordegenlen</span>
+                            </label>
+                            <div class="bh-slider-combo">
+                                <input id="rng-hordegen" type="range" class="bh-range" min="64" max="2048" step="64"
+                                       style="--slider-progress: @Pct(Cli.HordeGenLen, 64, 2048)%;"
+                                       @bind="Cli.HordeGenLen" @bind:event="oninput" />
+                                <input type="number" class="bh-num-compact" aria-label="Horde Gen Length" min="64" max="2048" step="64" @bind="Cli.HordeGenLen" />
+                            </div>
+                        </div>
+
+                        <!-- Extra Raw Flags -->
+                        <div class="bh-field bh-col-span-full">
+                            <label class="bh-label" for="inp-extraraw">
+                                <span>Extra Raw Flags (Anexado ao final da linha de comando)</span>
+                                <span class="bh-flag-pill">CLI Livre</span>
+                            </label>
+                            <input id="inp-extraraw" type="text" class="bh-input"
+                                   placeholder="Ex: --gpulayers 28 --benchmark"
+                                   autocorrect="off" autocapitalize="none" spellcheck="false"
+                                   @bind="Cli.ExtraRawFlags" />
+                        </div>
+                    </div>
+                </fieldset>
+            </div>
+        </div>
+    </div>
+
+    <!-- Gaveta de Inspeção: Linha de Comando Gerada / JSON Tempo Real / Logs / Saída Utilitária -->
+    @if (_showInspector)
+    {
+        <div class="bh-drawer-box bh-scroll" role="region" aria-label="Inspeção de comandos e logs do KoboldCpp">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.55rem;">
+                <div class="bh-chip-row">
+                    <button type="button" class="bh-preset-chip @(_inspectorTab == 0 ? "bh-preset-chip-active" : "")" @onclick="() => _inspectorTab = 0">Comando CLI</button>
+                    <button type="button" class="bh-preset-chip @(_inspectorTab == 1 ? "bh-preset-chip-active" : "")" @onclick="() => _inspectorTab = 1">Payload API JSON</button>
+                    <button type="button" class="bh-preset-chip @(_inspectorTab == 2 ? "bh-preset-chip-active" : "")" @onclick="() => _inspectorTab = 2">Logs do Motor (@Engine.GetLogsSnapshot().Count)</button>
+                    @if (_lastUtilityResult is not null)
+                    {
+                        <button type="button" class="bh-preset-chip @(_inspectorTab == 3 ? "bh-preset-chip-active" : "")" @onclick="() => _inspectorTab = 3">@_lastUtilityResult.Title</button>
+                    }
+                </div>
+                <button type="button" class="bh-preset-chip" @onclick="CopyInspectorContentAsync">Copiar</button>
+            </div>
+
+            @if (_inspectorTab == 0)
+            {
+                <pre style="margin: 0; white-space: pre-wrap; color: #6ee7b7;">@Engine.BuildCliCommandPreview()</pre>
+            }
+            else if (_inspectorTab == 1)
+            {
+                <pre style="margin: 0; white-space: pre-wrap; color: #93c5fd;">@Engine.BuildApiPayloadPreviewJson()</pre>
+            }
+            else if (_inspectorTab == 2)
+            {
+                var logs = Engine.GetLogsSnapshot();
+                if (logs.Count == 0)
+                {
+                    <div style="color: #a1a1aa;">Nenhum log registrado ainda. Clique em "Inicializar KoboldCpp" para iniciar o motor.</div>
+                }
+                else
+                {
+                    @foreach (var line in logs)
+                    {
+                        <div>@line</div>
+                    }
+                }
+            }
+            else if (_inspectorTab == 3 && _lastUtilityResult is not null)
+            {
+                <div style="color: #fcd34d; margin-bottom: 0.4rem;">$ @_lastUtilityResult.CommandLine</div>
+                <pre style="margin: 0; white-space: pre-wrap;">@_lastUtilityResult.Output</pre>
+            }
+        </div>
+    }
+
+    <!-- =========================================================================
+         RODAPÉ COM SETAS DE ROLAGEM HORIZONTAL (← ANTERIOR | SEÇÕES | PRÓXIMA →)
+         ========================================================================= -->
+    <div class="bh-carousel-footer">
         <button type="button" class="bh-ghost-btn" @onclick="() => OnNavigate.InvokeAsync(StudioView.Entry)">
-            Voltar ao Início ✕
+            ← Tela Inicial
         </button>
-    </div>
 
-    <div class="bh-form-grid">
-        <div class="bh-field">
-            <label class="bh-label" for="select-model">
-                <span>Modelo GGUF (Models/)</span>
-            </label>
-            <select id="select-model" class="bh-select" @bind="_selectedModel">
-                <option value="Qwen3-4B-Instruct-2507-Q5_K_M.gguf">Qwen3-4B-Instruct-2507-Q5_K_M.gguf (2.8 GB)</option>
-                <option value="Qwen3.5-4B-Q5_K_M.gguf">Qwen3.5-4B-Q5_K_M.gguf (2.92 GB)</option>
-            </select>
-            <span class="bh-field-hint">Arquivos localizados na pasta local <code>Models/</code> do projeto.</span>
+        <div class="bh-carousel-nav-group">
+            <button id="konfig-prev-btn"
+                    type="button"
+                    class="bh-carousel-arrow"
+                    disabled="@(_currentSlide <= 0)"
+                    aria-label="Página anterior de configuração"
+                    @onclick="() => StepSlideAsync(-1)">
+                <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.3" d="M15 19l-7-7 7-7" />
+                </svg>
+                <span>Anterior</span>
+            </button>
+
+            <nav class="bh-carousel-markers" aria-label="Selecionar seção de configuração">
+                @for (var i = 0; i < Slides.Length; i++)
+                {
+                    var slideIdx = i;
+                    <button type="button"
+                            class="bh-marker-btn"
+                            data-slide-marker
+                            aria-current="@(_currentSlide == slideIdx ? "true" : null)"
+                            aria-label="Ir para página @(slideIdx + 1): @Slides[slideIdx].Title"
+                            @onclick="() => GoToSlideAsync(slideIdx)">
+                        @(slideIdx + 1). @Slides[slideIdx].ShortLabel
+                    </button>
+                }
+            </nav>
+
+            <button id="konfig-next-btn"
+                    type="button"
+                    class="bh-carousel-arrow"
+                    disabled="@(_currentSlide >= Slides.Length - 1)"
+                    aria-label="Próxima página de configuração"
+                    @onclick="() => StepSlideAsync(1)">
+                <span>Próxima</span>
+                <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.3" d="M9 5l7 7-7 7" />
+                </svg>
+            </button>
         </div>
 
-        <div class="bh-field">
-            <label class="bh-label" for="select-backend">
-                <span>Executável &amp; Backend GPU</span>
-            </label>
-            <select id="select-backend" class="bh-select" @bind="_selectedBackend">
-                <option value="oldpc-vulkan">koboldcpp-oldpc.exe • --usevulkan --noavx2</option>
-                <option value="standard-vulkan">koboldcpp.exe • --usevulkan</option>
-                <option value="cpu-only">Modo Compatibilidade • --usecpu --noavx2</option>
-            </select>
-            <span class="bh-field-hint">Preset compatível com Vulkan (AMD / NVIDIA) e CPUs sem AVX2.</span>
-        </div>
-
-        <div class="bh-field">
-            <label class="bh-label" for="range-layers">
-                <span>GPU Layers Offload (--gpulayers)</span>
-                <span style="color: #6d28d9;">@(_gpuLayers < 0 ? "Auto (-1)" : $"{_gpuLayers} layers")</span>
-            </label>
-            <input id="range-layers" type="range" class="bh-range" min="-1" max="40" step="1" @bind="_gpuLayers" @bind:event="oninput" />
-            <span class="bh-field-hint">Use <code>-1</code> para autofit automático na VRAM disponível.</span>
-        </div>
-
-        <div class="bh-field">
-            <label class="bh-label" for="select-ctx">
-                <span>Janela de Contexto (--contextsize)</span>
-            </label>
-            <select id="select-ctx" class="bh-select" @bind="_contextSize">
-                <option value="4096">4,096 tokens (Balanceado p/ 6–8 GB VRAM)</option>
-                <option value="8192">8,192 tokens (ContextShift Ativo)</option>
-                <option value="2048">2,048 tokens (Economia de Memória)</option>
-                <option value="16384">16,384 tokens (Contexto Estendido)</option>
-            </select>
-            <span class="bh-field-hint">Mantém o <code>ContextShift</code> ativo por padrão para evitar reprocessamento.</span>
-        </div>
-
-        <div class="bh-field">
-            <label class="bh-label" for="range-temp">
-                <span>Temperatura de Amostragem</span>
-                <span style="color: #6d28d9;">@_temperature.ToString("0.00")</span>
-            </label>
-            <input id="range-temp" type="range" class="bh-range" min="0" max="1.5" step="0.05" @bind="_temperature" @bind:event="oninput" />
-            <span class="bh-field-hint">Valores baixos (0.20–0.50) favorecem precisão em tarefas de arquivos.</span>
-        </div>
-
-        <div class="bh-field">
-            <label class="bh-label" for="input-port">
-                <span>Porta Local (--port)</span>
-            </label>
-            <input id="input-port" type="number" class="bh-input" min="1024" max="65535" @bind="_port" />
-            <span class="bh-field-hint">Endpoint local padrão: <code>http://localhost:@_port</code></span>
-        </div>
-    </div>
-
-    <div style="margin-top: 1.75rem; padding-top: 1.1rem; border-top: 1px solid rgba(28, 25, 23, 0.06); display: flex; justify-content: flex-end; gap: 0.75rem;">
-        <button type="button" class="bh-btn bh-btn-secondary" @onclick="() => OnNavigate.InvokeAsync(StudioView.Entry)">
-            Cancelar
-        </button>
-        <button type="button" class="bh-btn bh-btn-primary" @onclick="HandleApplyPreview">
-            Salvar Argumentos (Visual)
+        <button type="button" class="bh-ghost-btn" style="color: #5b21b6;" @onclick="() => OnNavigate.InvokeAsync(StudioView.Chat)">
+            Abrir Chat →
         </button>
     </div>
 </section>
@@ -98,13 +2100,555 @@
     [Parameter]
     public EventCallback<string> OnNotify { get; set; }
 
-    private string _selectedModel = "Qwen3-4B-Instruct-2507-Q5_K_M.gguf";
-    private string _selectedBackend = "oldpc-vulkan";
-    private int _gpuLayers = -1;
-    private string _contextSize = "4096";
-    private double _temperature = 0.40;
-    private int _port = 5001;
+    private sealed record SlideMeta(string ShortLabel, string Title, string ScopeBadge);
 
-    private Task HandleApplyPreview()
-        => OnNotify.InvokeAsync($"Perfil visual preparado ({_selectedModel} • Porta {_port})");
+    private static readonly SlideMeta[] Slides =
+    [
+        new("Launcher", "Modelo Principal e Launcher", "🔄 Inicialização (CLI Flags)"),
+        new("Samplers ⚡", "Samplers e Geração", "⚡ Tempo Real (API JSON)"),
+        new("Hardware", "Hardware, Memória e GPU", "🔄 Inicialização (CLI Flags)"),
+        new("Contexto/RoPE", "Contexto, Templates, RoPE e LoRA", "🔄 Inicialização (CLI Flags)"),
+        new("Multimodal", "Multimodal, Áudio, Embeddings e Draft", "🔄 Inicialização (CLI Flags)"),
+        new("Rede/MCP", "Rede, Segurança, MCP, Admin e Debug", "🔄 Inicialização (CLI Flags)")
+    ];
+
+    private static readonly int[] ContextStops =
+    [
+        256, 512, 1024, 2048, 3072, 4096, 6144, 8192, 12288, 16384,
+        24576, 32768, 49152, 65536, 98304, 131072, 196608, 262144
+    ];
+
+    private static readonly int[] NativeContextStops =
+    [
+        0, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144
+    ];
+
+    private static readonly int[] RopeBaseStops =
+    [
+        1000, 5000, 10000, 16000, 32000, 50000, 82000, 160000, 500000, 1000000
+    ];
+
+    private KoboldCliConfig Cli => Engine.Settings.Cli;
+    private KoboldSamplerConfig Samplers => Engine.Settings.Samplers;
+
+    private DotNetObjectReference<KonfigSection>? _dotNetRef;
+    private IReadOnlyList<string> _detectedExecutables = [];
+    private IReadOnlyList<string> _detectedModels = [];
+
+    private int _currentSlide;
+    private string _liveSlideAnnouncement = string.Empty;
+    private bool _isBusy;
+    private bool _showInspector;
+    private int _inspectorTab;
+    private UtilityRunResult? _lastUtilityResult;
+
+    private string _newStopTag = string.Empty;
+    private string _newBannedTag = string.Empty;
+    private bool _showApiPassword;
+    private bool _showAdminPassword;
+    private bool _showHordeKey;
+
+    private string? _logitBiasError;
+    private string? _jinjaKwargsError;
+    private string? _genDefaultsError;
+
+    protected override void OnInitialized()
+    {
+        Engine.OnStateChanged += HandleEngineStateChanged;
+        RefreshWorkspaceFiles();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _dotNetRef = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync(
+                "blackHoleUi.initCarousel",
+                "konfig-carousel-track",
+                _dotNetRef,
+                "konfig-prev-btn",
+                "konfig-next-btn");
+        }
+    }
+
+    [JSInvokable]
+    public void OnCarouselSettled(int index)
+    {
+        if (index >= 0 && index < Slides.Length && _currentSlide != index)
+        {
+            _currentSlide = index;
+            _liveSlideAnnouncement = $"Página {index + 1} de {Slides.Length}: {Slides[index].Title}";
+            StateHasChanged();
+        }
+    }
+
+    private async Task StepSlideAsync(int delta)
+    {
+        var next = Math.Clamp(_currentSlide + delta, 0, Slides.Length - 1);
+        await GoToSlideAsync(next);
+    }
+
+    private async Task GoToSlideAsync(int index)
+    {
+        _currentSlide = Math.Clamp(index, 0, Slides.Length - 1);
+        _liveSlideAnnouncement = $"Página {_currentSlide + 1} de {Slides.Length}: {Slides[_currentSlide].Title}";
+        await JS.InvokeVoidAsync("blackHoleUi.scrollToSlide", "konfig-carousel-track", _currentSlide);
+    }
+
+    private void SyncCliRules()
+    {
+        Cli.EnforceDependencies();
+        Engine.NotifyStateChanged();
+    }
+
+    private void RefreshWorkspaceFiles()
+    {
+        _detectedExecutables = Engine.ScanEngineExecutables();
+        _detectedModels = Engine.ScanAvailableModels();
+    }
+
+    private void ClearConfigPreset()
+    {
+        Cli.ConfigPresetPath = string.Empty;
+        Engine.NotifyStateChanged();
+    }
+
+    private async Task ApplyPresetJujake()
+    {
+        Cli.ExecutablePath = @"Engine\koboldcpp.exe";
+        Cli.Backend = "Vulkan";
+        Cli.NoAvx2 = false;
+        Cli.GpuLayers = -1;
+        Cli.ContextSize = 8192;
+        if (string.IsNullOrWhiteSpace(Cli.ModelPath))
+        {
+            Cli.ModelPath = @"Models\Qwen3.5-4B-Q5_K_M.gguf";
+        }
+        SyncCliRules();
+        await OnNotify.InvokeAsync("Preset Jujake aplicado (koboldcpp.exe • Vulkan • RX 6600 8GB).");
+    }
+
+    private async Task ApplyPresetHamgai()
+    {
+        Cli.ExecutablePath = @"Engine\koboldcpp_oldpc.exe";
+        Cli.Backend = "Vulkan";
+        Cli.NoAvx2 = false;
+        Cli.GpuLayers = -1;
+        Cli.ContextSize = 4096;
+        if (string.IsNullOrWhiteSpace(Cli.ModelPath))
+        {
+            Cli.ModelPath = @"Models\Qwen3-4B-Instruct-2507-Q5_K_M.gguf";
+        }
+        SyncCliRules();
+        await OnNotify.InvokeAsync("Preset Hamgái aplicado (koboldcpp_oldpc.exe • Vulkan • GTX 1060 6GB).");
+    }
+
+    private void AddStopSequence()
+    {
+        var val = _newStopTag.Trim();
+        if (!string.IsNullOrEmpty(val) && !Samplers.StopSequences.Contains(val))
+        {
+            Samplers.StopSequences.Add(val);
+        }
+        _newStopTag = string.Empty;
+    }
+
+    private void AddBannedPhrase()
+    {
+        var val = _newBannedTag;
+        if (!string.IsNullOrEmpty(val) && !Samplers.BannedTokens.Contains(val))
+        {
+            Samplers.BannedTokens.Add(val);
+        }
+        _newBannedTag = string.Empty;
+    }
+
+    // Validações não-intrusivas: limpa no input, valida no blur
+    private void OnLogitBiasInput(ChangeEventArgs e)
+    {
+        Samplers.LogitBiasJson = e.Value?.ToString() ?? string.Empty;
+        _logitBiasError = null;
+    }
+
+    private void ValidateLogitBias()
+    {
+        KoboldEngineService.IsValidOptionalJsonObject(Samplers.LogitBiasJson, out _logitBiasError);
+    }
+
+    private void OnJinjaKwargsInput(ChangeEventArgs e)
+    {
+        Cli.JinjaKwargs = e.Value?.ToString() ?? string.Empty;
+        _jinjaKwargsError = null;
+    }
+
+    private void ValidateJinjaKwargs()
+    {
+        KoboldEngineService.IsValidOptionalJsonObject(Cli.JinjaKwargs, out _jinjaKwargsError);
+    }
+
+    private void OnGenDefaultsInput(ChangeEventArgs e)
+    {
+        Cli.GenDefaultsJson = e.Value?.ToString() ?? string.Empty;
+        _genDefaultsError = null;
+    }
+
+    private void ValidateGenDefaults()
+    {
+        KoboldEngineService.IsValidOptionalJsonObject(Cli.GenDefaultsJson, out _genDefaultsError);
+    }
+
+    private bool ValidateAllJsonFields()
+    {
+        ValidateLogitBias();
+        ValidateJinjaKwargs();
+        ValidateGenDefaults();
+        return _logitBiasError is null && _jinjaKwargsError is null && _genDefaultsError is null;
+    }
+
+    private async Task HandleSaveProfileAsync()
+    {
+        if (!ValidateAllJsonFields())
+        {
+            await OnNotify.InvokeAsync("Corrija os campos JSON destacados antes de salvar.");
+            return;
+        }
+
+        Engine.SaveSettings();
+        await OnNotify.InvokeAsync("Perfil salvo em Config/kobold-settings.json (Samplers já ativos em tempo real).");
+    }
+
+    private async Task HandleStartOrRestartEngineAsync()
+    {
+        if (!ValidateAllJsonFields())
+        {
+            await OnNotify.InvokeAsync("Corrija os campos JSON inválidos antes de iniciar o motor.");
+            return;
+        }
+
+        _isBusy = true;
+        _showInspector = true;
+        _inspectorTab = 2;
+        StateHasChanged();
+
+        try
+        {
+            var (ok, msg) = await Engine.StartOrRestartEngineAsync();
+            await OnNotify.InvokeAsync(msg);
+        }
+        finally
+        {
+            _isBusy = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task HandleStopEngineAsync()
+    {
+        await Engine.StopEngineAsync();
+        await OnNotify.InvokeAsync("Motor KoboldCpp encerrado.");
+    }
+
+    private async Task HandleResetDefaultsAsync()
+    {
+        Engine.ResetToDefaults();
+        _logitBiasError = _jinjaKwargsError = _genDefaultsError = null;
+        await OnNotify.InvokeAsync("Configurações restauradas para os valores padrão da documentação.");
+    }
+
+    private void ToggleInspector() => _showInspector = !_showInspector;
+
+    private async Task CopyInspectorContentAsync()
+    {
+        var text = _inspectorTab switch
+        {
+            0 => Engine.BuildCliCommandPreview(),
+            1 => Engine.BuildApiPayloadPreviewJson(),
+            2 => string.Join(Environment.NewLine, Engine.GetLogsSnapshot()),
+            3 => _lastUtilityResult?.Output ?? string.Empty,
+            _ => string.Empty
+        };
+
+        if (!string.IsNullOrEmpty(text))
+        {
+            await JS.InvokeVoidAsync("blackHoleUi.copyText", text);
+            await OnNotify.InvokeAsync("Conteúdo copiado para a área de transferência.");
+        }
+    }
+
+    // =========================================================================
+    // Seção 3: Ações Utilitárias Pontuais
+    // =========================================================================
+    private async Task HandleAnalyzeGgufAsync()
+    {
+        var target = Cli.ModelPath;
+        if (string.IsNullOrWhiteSpace(target) || !System.IO.File.Exists(Engine.ResolvePath(target)))
+        {
+            var picked = await Dialogs.PickOpenFileAsync("Selecionar GGUF para Análise (--analyze)", "Modelos GGUF (*.gguf)|*.gguf|Todos (*.*)|*.*", Engine.ModelsDirectory);
+            if (string.IsNullOrWhiteSpace(picked)) return;
+            target = picked;
+        }
+
+        _isBusy = true;
+        StateHasChanged();
+        try
+        {
+            _lastUtilityResult = await Engine.RunAnalyzeGgufAsync(target);
+            _showInspector = true;
+            _inspectorTab = 3;
+            await OnNotify.InvokeAsync(_lastUtilityResult.Success ? "Análise GGUF concluída." : "Falha ao executar --analyze.");
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private async Task HandleBenchmarkAsync()
+    {
+        var savePath = await Dialogs.PickSaveFileAsync("Salvar Resultado do Benchmark CSV", "Arquivo CSV (*.csv)|*.csv", "benchmark_resultado.csv", Engine.WorkspaceRoot);
+        if (string.IsNullOrWhiteSpace(savePath)) return;
+
+        _isBusy = true;
+        StateHasChanged();
+        try
+        {
+            _lastUtilityResult = await Engine.RunBenchmarkAsync(savePath);
+            _showInspector = true;
+            _inspectorTab = 3;
+            await OnNotify.InvokeAsync(_lastUtilityResult.Success ? $"Benchmark salvo em {System.IO.Path.GetFileName(savePath)}." : "Falha ao executar --benchmark.");
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private async Task HandleExportConfigAsync()
+    {
+        var savePath = await Dialogs.PickSaveFileAsync("Exportar Perfil Nativo (.kcpps)", "KoboldCpp Config (*.kcpps)|*.kcpps", "perfil_blackhole.kcpps", Engine.WorkspaceRoot);
+        if (string.IsNullOrWhiteSpace(savePath)) return;
+
+        _isBusy = true;
+        StateHasChanged();
+        try
+        {
+            _lastUtilityResult = await Engine.ExportConfigAsync(savePath);
+            _showInspector = true;
+            _inspectorTab = 3;
+            await OnNotify.InvokeAsync(_lastUtilityResult.Success ? $"Perfil exportado: {System.IO.Path.GetFileName(savePath)}" : "Falha ao exportar .kcpps.");
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private async Task HandleExportTemplateAsync()
+    {
+        var savePath = await Dialogs.PickSaveFileAsync("Exportar Template Compartilhável (.kcppt)", "KoboldCpp Template (*.kcppt)|*.kcppt", "template_blackhole.kcppt", Engine.WorkspaceRoot);
+        if (string.IsNullOrWhiteSpace(savePath)) return;
+
+        _isBusy = true;
+        StateHasChanged();
+        try
+        {
+            _lastUtilityResult = await Engine.ExportTemplateAsync(savePath);
+            _showInspector = true;
+            _inspectorTab = 3;
+            await OnNotify.InvokeAsync(_lastUtilityResult.Success ? $"Template exportado: {System.IO.Path.GetFileName(savePath)}" : "Falha ao exportar .kcppt.");
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    // Seletores nativos de arquivo e pasta
+    private async Task BrowseExecutableAsync()
+    {
+        var picked = await Dialogs.PickOpenFileAsync("Selecionar koboldcpp.exe", "Executável (*.exe)|*.exe", Engine.EngineDirectory);
+        if (!string.IsNullOrWhiteSpace(picked))
+        {
+            Cli.ExecutablePath = Engine.ToWorkspaceRelativeIfInside(picked);
+            RefreshWorkspaceFiles();
+        }
+    }
+
+    private async Task BrowseModelAsync()
+    {
+        var picked = await Dialogs.PickOpenFileAsync("Selecionar Modelo Principal", "Modelos GGUF/BIN (*.gguf;*.bin)|*.gguf;*.bin|Todos (*.*)|*.*", Engine.ModelsDirectory);
+        if (!string.IsNullOrWhiteSpace(picked))
+        {
+            Cli.ModelPath = Engine.ToWorkspaceRelativeIfInside(picked);
+            RefreshWorkspaceFiles();
+        }
+    }
+
+    private async Task BrowseConfigPresetAsync()
+    {
+        var picked = await Dialogs.PickOpenFileAsync("Selecionar Config Preset (.kcpps / .kcppt)", "KoboldCpp Preset (*.kcpps;*.kcppt)|*.kcpps;*.kcppt|Todos (*.*)|*.*", Engine.WorkspaceRoot);
+        if (!string.IsNullOrWhiteSpace(picked)) Cli.ConfigPresetPath = Engine.ToWorkspaceRelativeIfInside(picked);
+    }
+
+    private async Task BrowseDownloadDirAsync()
+    {
+        var picked = await Dialogs.PickFolderAsync("Selecionar Pasta de Downloads de Modelos", Engine.ModelsDirectory);
+        if (!string.IsNullOrWhiteSpace(picked)) Cli.DownloadDir = Engine.ToWorkspaceRelativeIfInside(picked);
+    }
+
+    private async Task BrowseAdapterAsync()
+    {
+        var picked = await Dialogs.PickOpenFileAsync("Selecionar Chat Completions Adapter JSON", "JSON (*.json)|*.json", Engine.WorkspaceRoot);
+        if (!string.IsNullOrWhiteSpace(picked)) Cli.ChatCompletionsAdapter = Engine.ToWorkspaceRelativeIfInside(picked);
+    }
+
+    private async Task BrowseLoraAsync()
+    {
+        var picked = await Dialogs.PickOpenFileAsync("Selecionar Text LoRA (.gguf)", "GGUF (*.gguf)|*.gguf|Todos (*.*)|*.*", Engine.ModelsDirectory);
+        if (!string.IsNullOrWhiteSpace(picked)) Cli.LoraPath = Engine.ToWorkspaceRelativeIfInside(picked);
+    }
+
+    private async Task BrowseMmprojAsync()
+    {
+        var picked = await Dialogs.PickOpenFileAsync("Selecionar Projetor Multimodal MMProj (.gguf)", "GGUF (*.gguf)|*.gguf|Todos (*.*)|*.*", Engine.ModelsDirectory);
+        if (!string.IsNullOrWhiteSpace(picked)) Cli.MmprojPath = Engine.ToWorkspaceRelativeIfInside(picked);
+    }
+
+    private async Task BrowseWhisperAsync()
+    {
+        var picked = await Dialogs.PickOpenFileAsync("Selecionar Modelo Whisper (.bin)", "Whisper (*.bin;*.gguf)|*.bin;*.gguf|Todos (*.*)|*.*", Engine.ModelsDirectory);
+        if (!string.IsNullOrWhiteSpace(picked)) Cli.WhisperModelPath = Engine.ToWorkspaceRelativeIfInside(picked);
+    }
+
+    private async Task BrowseTtsModelAsync()
+    {
+        var picked = await Dialogs.PickOpenFileAsync("Selecionar Modelo TTS (.gguf)", "GGUF (*.gguf)|*.gguf|Todos (*.*)|*.*", Engine.ModelsDirectory);
+        if (!string.IsNullOrWhiteSpace(picked)) Cli.TtsModelPath = Engine.ToWorkspaceRelativeIfInside(picked);
+    }
+
+    private async Task BrowseTtsTokenizerAsync()
+    {
+        var picked = await Dialogs.PickOpenFileAsync("Selecionar TTS WavTokenizer (.gguf)", "GGUF (*.gguf)|*.gguf|Todos (*.*)|*.*", Engine.ModelsDirectory);
+        if (!string.IsNullOrWhiteSpace(picked)) Cli.TtsWavTokenizerPath = Engine.ToWorkspaceRelativeIfInside(picked);
+    }
+
+    private async Task BrowseTtsDirAsync()
+    {
+        var picked = await Dialogs.PickFolderAsync("Selecionar Pasta de Vozes (.wav)", Engine.ModelsDirectory);
+        if (!string.IsNullOrWhiteSpace(picked)) Cli.TtsVoicesDir = Engine.ToWorkspaceRelativeIfInside(picked);
+    }
+
+    private async Task BrowseEmbeddingsAsync()
+    {
+        var picked = await Dialogs.PickOpenFileAsync("Selecionar Embeddings Model (.gguf)", "GGUF (*.gguf)|*.gguf|Todos (*.*)|*.*", Engine.ModelsDirectory);
+        if (!string.IsNullOrWhiteSpace(picked)) Cli.EmbeddingsModelPath = Engine.ToWorkspaceRelativeIfInside(picked);
+    }
+
+    private async Task BrowseDraftAsync()
+    {
+        var picked = await Dialogs.PickOpenFileAsync("Selecionar Draft Model (.gguf)", "GGUF (*.gguf)|*.gguf|Todos (*.*)|*.*", Engine.ModelsDirectory);
+        if (!string.IsNullOrWhiteSpace(picked)) Cli.DraftModelPath = Engine.ToWorkspaceRelativeIfInside(picked);
+    }
+
+    private async Task BrowseMcpAsync()
+    {
+        var picked = await Dialogs.PickOpenFileAsync("Selecionar Configuração MCP (mcp.json)", "JSON (*.json)|*.json", Engine.WorkspaceRoot);
+        if (!string.IsNullOrWhiteSpace(picked)) Cli.McpFilePath = Engine.ToWorkspaceRelativeIfInside(picked);
+    }
+
+    private async Task BrowseSslCertAsync()
+    {
+        var picked = await Dialogs.PickOpenFileAsync("Selecionar Certificado SSL (.pem)", "PEM (*.pem)|*.pem|Todos (*.*)|*.*", Engine.WorkspaceRoot);
+        if (!string.IsNullOrWhiteSpace(picked)) Cli.SslCertPath = Engine.ToWorkspaceRelativeIfInside(picked);
+    }
+
+    private async Task BrowseSslKeyAsync()
+    {
+        var picked = await Dialogs.PickOpenFileAsync("Selecionar Chave Privada SSL (.pem)", "PEM (*.pem)|*.pem|Todos (*.*)|*.*", Engine.WorkspaceRoot);
+        if (!string.IsNullOrWhiteSpace(picked)) Cli.SslKeyPath = Engine.ToWorkspaceRelativeIfInside(picked);
+    }
+
+    private async Task BrowsePreloadStoryAsync()
+    {
+        var picked = await Dialogs.PickOpenFileAsync("Selecionar Preload Story (.json)", "JSON (*.json)|*.json", Engine.WorkspaceRoot);
+        if (!string.IsNullOrWhiteSpace(picked)) Cli.PreloadStoryPath = Engine.ToWorkspaceRelativeIfInside(picked);
+    }
+
+    private async Task BrowseSaveDataAsync()
+    {
+        var picked = await Dialogs.PickSaveFileAsync("Selecionar Arquivo SaveData Remoto (.db)", "SQLite DB (*.db;*.sqlite)|*.db;*.sqlite|Todos (*.*)|*.*", "kobold_saves.db", Engine.WorkspaceRoot);
+        if (!string.IsNullOrWhiteSpace(picked)) Cli.SaveDataFilePath = Engine.ToWorkspaceRelativeIfInside(picked);
+    }
+
+    private async Task BrowseAdminDirAsync()
+    {
+        var picked = await Dialogs.PickFolderAsync("Selecionar Pasta Admin de Perfis (.kcpps)", Engine.WorkspaceRoot);
+        if (!string.IsNullOrWhiteSpace(picked)) Cli.AdminDir = Engine.ToWorkspaceRelativeIfInside(picked);
+    }
+
+    private void OnContextStopSliderInput(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var idx) && idx >= 0 && idx < ContextStops.Length)
+        {
+            Cli.ContextSize = ContextStops[idx];
+        }
+    }
+
+    private void OnNativeContextStopSliderInput(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var idx) && idx >= 0 && idx < NativeContextStops.Length)
+        {
+            Cli.OverrideNativeContext = NativeContextStops[idx];
+        }
+    }
+
+    private void OnRopeBaseStopSliderInput(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var idx) && idx >= 0 && idx < RopeBaseStops.Length)
+        {
+            Cli.RopeFreqBase = RopeBaseStops[idx];
+        }
+    }
+
+    private static int GetNearestStopIndex(int[] stops, int currentValue)
+    {
+        var bestIdx = 0;
+        var bestDist = int.MaxValue;
+        for (var i = 0; i < stops.Length; i++)
+        {
+            var dist = Math.Abs(stops[i] - currentValue);
+            if (dist < bestDist)
+            {
+                bestDist = dist;
+                bestIdx = i;
+            }
+        }
+        return bestIdx;
+    }
+
+    private static string Pct(double val, double min, double max)
+    {
+        if (max <= min) return "0";
+        var pct = Math.Clamp((val - min) / (max - min) * 100.0, 0.0, 100.0);
+        return pct.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private void HandleEngineStateChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Engine.OnStateChanged -= HandleEngineStateChanged;
+        try
+        {
+            await JS.InvokeVoidAsync("blackHoleUi.disposeCarousel", "konfig-carousel-track");
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        _dotNetRef?.Dispose();
+    }
 }

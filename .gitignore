@@ -22,11 +22,12 @@ artifacts/
 node_modules/
 wwwroot/_content/
 
-## Motor de IA Local (KoboldCpp) e Modelos (GGUF)
+## Motor de IA Local (KoboldCpp), Modelos (GGUF) e Perfil Local
 Engine/*
 !Engine/.gitkeep
 Models/*
 !Models/.gitkeep
+Config/*.json
 *.gguf
 *.ggml
 *.safetensors
