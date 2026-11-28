@@ -34,8 +34,4 @@ Inteligência Artificial Local e Autônoma desenvolvida para Windows com foco em
 ---
 
 ## 🚀 Como executar (MVP)
-1. Inicie o **KoboldCpp** com seu modelo `.gguf` na porta `5001`.
-2. Clone este repositório:
-   ```bash
-   git clone https://github.com/raphaelquefez/Projeto_BlackHole.git
-   cd Projeto_BlackHole
+**WIP**
