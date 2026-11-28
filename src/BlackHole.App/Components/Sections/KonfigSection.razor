@@ -1,0 +1,110 @@
+<section class="glass-card shimmer-track bh-panel-medium" aria-labelledby="heading-konfig">
+    <div class="bh-panel-header">
+        <div>
+            <div class="bh-title-row">
+                <h2 id="heading-konfig" tabindex="-1" class="bh-panel-title bh-heading-focus">
+                    Parâmetros do Modelo &amp; KoboldCpp
+                </h2>
+                <span class="bh-tag bh-tag-purple">Perfil Local</span>
+            </div>
+            <p class="bh-subtitle-mono">
+                <span>Controle de argumentos de inicialização e inferência GGUF</span>
+            </p>
+        </div>
+
+        <button type="button" class="bh-ghost-btn" @onclick="() => OnNavigate.InvokeAsync(StudioView.Entry)">
+            Voltar ao Início ✕
+        </button>
+    </div>
+
+    <div class="bh-form-grid">
+        <div class="bh-field">
+            <label class="bh-label" for="select-model">
+                <span>Modelo GGUF (Models/)</span>
+            </label>
+            <select id="select-model" class="bh-select" @bind="_selectedModel">
+                <option value="Qwen3-4B-Instruct-2507-Q5_K_M.gguf">Qwen3-4B-Instruct-2507-Q5_K_M.gguf (2.8 GB)</option>
+                <option value="Qwen3.5-4B-Q5_K_M.gguf">Qwen3.5-4B-Q5_K_M.gguf (2.92 GB)</option>
+            </select>
+            <span class="bh-field-hint">Arquivos localizados na pasta local <code>Models/</code> do projeto.</span>
+        </div>
+
+        <div class="bh-field">
+            <label class="bh-label" for="select-backend">
+                <span>Executável &amp; Backend GPU</span>
+            </label>
+            <select id="select-backend" class="bh-select" @bind="_selectedBackend">
+                <option value="oldpc-vulkan">koboldcpp-oldpc.exe • --usevulkan --noavx2</option>
+                <option value="standard-vulkan">koboldcpp.exe • --usevulkan</option>
+                <option value="cpu-only">Modo Compatibilidade • --usecpu --noavx2</option>
+            </select>
+            <span class="bh-field-hint">Preset compatível com Vulkan (AMD / NVIDIA) e CPUs sem AVX2.</span>
+        </div>
+
+        <div class="bh-field">
+            <label class="bh-label" for="range-layers">
+                <span>GPU Layers Offload (--gpulayers)</span>
+                <span style="color: #6d28d9;">@(_gpuLayers < 0 ? "Auto (-1)" : $"{_gpuLayers} layers")</span>
+            </label>
+            <input id="range-layers" type="range" class="bh-range" min="-1" max="40" step="1" @bind="_gpuLayers" @bind:event="oninput" />
+            <span class="bh-field-hint">Use <code>-1</code> para autofit automático na VRAM disponível.</span>
+        </div>
+
+        <div class="bh-field">
+            <label class="bh-label" for="select-ctx">
+                <span>Janela de Contexto (--contextsize)</span>
+            </label>
+            <select id="select-ctx" class="bh-select" @bind="_contextSize">
+                <option value="4096">4,096 tokens (Balanceado p/ 6–8 GB VRAM)</option>
+                <option value="8192">8,192 tokens (ContextShift Ativo)</option>
+                <option value="2048">2,048 tokens (Economia de Memória)</option>
+                <option value="16384">16,384 tokens (Contexto Estendido)</option>
+            </select>
+            <span class="bh-field-hint">Mantém o <code>ContextShift</code> ativo por padrão para evitar reprocessamento.</span>
+        </div>
+
+        <div class="bh-field">
+            <label class="bh-label" for="range-temp">
+                <span>Temperatura de Amostragem</span>
+                <span style="color: #6d28d9;">@_temperature.ToString("0.00")</span>
+            </label>
+            <input id="range-temp" type="range" class="bh-range" min="0" max="1.5" step="0.05" @bind="_temperature" @bind:event="oninput" />
+            <span class="bh-field-hint">Valores baixos (0.20–0.50) favorecem precisão em tarefas de arquivos.</span>
+        </div>
+
+        <div class="bh-field">
+            <label class="bh-label" for="input-port">
+                <span>Porta Local (--port)</span>
+            </label>
+            <input id="input-port" type="number" class="bh-input" min="1024" max="65535" @bind="_port" />
+            <span class="bh-field-hint">Endpoint local padrão: <code>http://localhost:@_port</code></span>
+        </div>
+    </div>
+
+    <div style="margin-top: 1.75rem; padding-top: 1.1rem; border-top: 1px solid rgba(28, 25, 23, 0.06); display: flex; justify-content: flex-end; gap: 0.75rem;">
+        <button type="button" class="bh-btn bh-btn-secondary" @onclick="() => OnNavigate.InvokeAsync(StudioView.Entry)">
+            Cancelar
+        </button>
+        <button type="button" class="bh-btn bh-btn-primary" @onclick="HandleApplyPreview">
+            Salvar Argumentos (Visual)
+        </button>
+    </div>
+</section>
+
+@code {
+    [Parameter]
+    public EventCallback<StudioView> OnNavigate { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnNotify { get; set; }
+
+    private string _selectedModel = "Qwen3-4B-Instruct-2507-Q5_K_M.gguf";
+    private string _selectedBackend = "oldpc-vulkan";
+    private int _gpuLayers = -1;
+    private string _contextSize = "4096";
+    private double _temperature = 0.40;
+    private int _port = 5001;
+
+    private Task HandleApplyPreview()
+        => OnNotify.InvokeAsync($"Perfil visual preparado ({_selectedModel} • Porta {_port})");
+}

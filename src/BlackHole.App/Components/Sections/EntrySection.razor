@@ -1,0 +1,32 @@
+<div class="bh-entry-wrap float-slow">
+    <div class="bh-entry-halo galaxy-border-glow" aria-hidden="true"></div>
+
+    <section class="glass-center-card" aria-labelledby="heading-entry">
+        <div class="shimmer-reflection" aria-hidden="true"></div>
+
+        <h1 id="heading-entry" tabindex="-1" class="bh-entry-title bh-heading-focus">
+            Selecione uma ação para começar a configurar o modelo.
+        </h1>
+
+        <p class="bh-entry-subtitle">
+            Ambiente isolado para orquestração autônoma, ajuste de argumentos do KoboldCpp e monitoramento de inferência local.
+        </p>
+
+        <div class="bh-entry-shortcuts">
+            <button type="button" class="bh-mini-chip" @onclick="() => OnNavigate.InvokeAsync(StudioView.Konfig)">
+                [K] Configurar Modelo
+            </button>
+            <button type="button" class="bh-mini-chip" @onclick="() => OnNavigate.InvokeAsync(StudioView.Chat)">
+                [C] Abrir Chat
+            </button>
+            <button type="button" class="bh-mini-chip" @onclick="() => OnNavigate.InvokeAsync(StudioView.Telemetria)">
+                [T] Ver Telemetria
+            </button>
+        </div>
+    </section>
+</div>
+
+@code {
+    [Parameter]
+    public EventCallback<StudioView> OnNavigate { get; set; }
+}

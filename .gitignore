@@ -1,0 +1,41 @@
+## .NET / Visual Studio / Antigravity
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+.vs/
+.idea/
+TestResults/
+[Pp]ublish/
+*.user
+*.rsuser
+*.suo
+*.userosscache
+*.sln.docstates
+*.nupkg
+*.snupkg
+project.lock.json
+project.fragment.lock.json
+artifacts/
+
+## Web / Static Assets Cache
+node_modules/
+wwwroot/_content/
+
+## Motor de IA Local (KoboldCpp) e Modelos (GGUF)
+Engine/*
+!Engine/.gitkeep
+Models/*
+!Models/.gitkeep
+*.gguf
+*.ggml
+*.safetensors
+koboldcpp*.exe
+*.kcpps
+
+## Arquivos temporários do Sistema Operacional
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store

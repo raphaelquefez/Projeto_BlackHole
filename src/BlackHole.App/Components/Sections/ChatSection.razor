@@ -1,0 +1,75 @@
+<section class="glass-card bh-panel-medium bh-chat-panel" aria-labelledby="heading-chat">
+    <div class="bh-panel-header" style="margin-bottom: 1rem; padding-bottom: 0.85rem;">
+        <div class="bh-title-row">
+            <span class="bh-status-dot" aria-hidden="true"></span>
+            <h2 id="heading-chat" tabindex="-1" class="bh-panel-title bh-heading-focus" style="font-size: 1rem;">
+                Chat Local • Projeto BlackHole
+            </h2>
+            <span class="bh-tag bh-tag-purple">Qwen3-4B • GGUF</span>
+            <span class="bh-tag bh-tag-stone">Memória Contextual</span>
+        </div>
+
+        <button type="button" class="bh-ghost-btn" @onclick="() => OnNavigate.InvokeAsync(StudioView.Entry)">
+            Voltar ao Início ✕
+        </button>
+    </div>
+
+    <div class="bh-chat-messages bh-scroll">
+        @foreach (var msg in _messages)
+        {
+            <div class="bh-msg-row">
+                <div class="bh-avatar @(msg.IsUser ? "bh-avatar-user" : "bh-avatar-ai")">
+                    @(msg.IsUser ? "DEV" : "BH")
+                </div>
+                <div class="bh-bubble @(msg.IsUser ? "bh-bubble-user" : "bh-bubble-ai")">
+                    @msg.Text
+                    @if (!string.IsNullOrEmpty(msg.CodeSample))
+                    {
+                        <pre class="bh-code-block">@msg.CodeSample</pre>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+
+    <form class="bh-chat-composer" @onsubmit="HandleSendPreview" @onsubmit:preventDefault>
+        <input type="text"
+               class="bh-input"
+               placeholder="Digite uma instrução para o agente local..."
+               aria-label="Mensagem para o agente local"
+               @bind="_draftPrompt" />
+        <button type="submit" class="bh-btn bh-btn-primary">
+            <span>Enviar</span>
+            <span style="opacity: 0.78;">↵</span>
+        </button>
+    </form>
+</section>
+
+@code {
+    [Parameter]
+    public EventCallback<StudioView> OnNavigate { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnNotify { get; set; }
+
+    private string _draftPrompt = string.Empty;
+
+    private readonly List<ChatMessagePreview> _messages =
+    [
+        new(true, "Verifique a estrutura inicial do workspace e prepare o resumo de memória do turno.", null),
+        new(false, "Interface visual pronta. Assim que o motor KoboldCpp e o módulo de memória/arquivos forem conectados nas próximas etapas, as respostas em streaming e ações autônomas aparecerão aqui.",
+            "koboldcpp-oldpc.exe --model Models/Qwen3-4B-Instruct-2507-Q5_K_M.gguf --usevulkan --gpulayers -1 --port 5001")
+    ];
+
+    private async Task HandleSendPreview()
+    {
+        var text = _draftPrompt.Trim();
+        if (string.IsNullOrEmpty(text)) return;
+
+        _messages.Add(new ChatMessagePreview(true, text, null));
+        _draftPrompt = string.Empty;
+        await OnNotify.InvokeAsync("Prévia visual: integração com a API do KoboldCpp será conectada na próxima etapa.");
+    }
+
+    private sealed record ChatMessagePreview(bool IsUser, string Text, string? CodeSample);
+}

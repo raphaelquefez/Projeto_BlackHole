@@ -1,0 +1,239 @@
+@page "/"
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<div class="bh-shell">
+    <!-- Ambient Moving Cosmic Galaxy Gradients -->
+    <div class="bh-cosmic-backdrop" aria-hidden="true">
+        <div class="nebula-blob nebula-blob-1"></div>
+        <div class="nebula-blob nebula-blob-2"></div>
+        <div class="nebula-blob nebula-blob-3"></div>
+        <div class="bh-dot-grid"></div>
+    </div>
+
+    <!-- Top Native Desktop Bar -->
+    <header class="bh-topbar">
+        <div class="bh-topbar-left">
+            <span class="bh-status-dot-wrap" aria-hidden="true">
+                <span class="bh-status-dot"></span>
+                <span class="bh-status-halo pulse-indicator"></span>
+            </span>
+            <div class="bh-meta-mono">
+                <span class="bh-meta-strong">BlackHole Studio</span>
+                <span class="bh-sep">•</span>
+                <span>Motor: KoboldCpp</span>
+                <span class="bh-sep">•</span>
+                <span class="bh-meta-accent">Backend Vulkan</span>
+            </div>
+        </div>
+
+        <div class="bh-topbar-right">
+            <div class="bh-badge-offline">
+                <span class="bh-status-dot" aria-hidden="true"></span>
+                <span>Air-gapped • 100% Local</span>
+            </div>
+
+            @if (_currentView != StudioView.Entry)
+            {
+                <button type="button" class="bh-ghost-btn" @onclick="() => SelectViewAsync(StudioView.Entry)">
+                    <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+                    </svg>
+                    <span>Tela Inicial</span>
+                </button>
+            }
+        </div>
+    </header>
+
+    <!-- As Três Pílulas Centralizadas ao Topo (Konfig, Chat, Telemetria) -->
+    <div class="bh-nav-wrapper">
+        <nav class="bh-nav-shell" aria-label="Navegação Principal">
+            <div class="bh-nav-aura galaxy-border-glow" aria-hidden="true"></div>
+
+            <div class="pills-container-isolated">
+                <!-- Pílula 1: Konfig -->
+                <button type="button"
+                        id="pill-konfig"
+                        aria-pressed="@(_currentView == StudioView.Konfig ? "true" : "false")"
+                        class="glass-pill-canonical @(_currentView == StudioView.Konfig ? "pill-active" : "")"
+                        @onclick="() => SelectViewAsync(StudioView.Konfig)">
+                    <span class="shimmer-reflection" aria-hidden="true"></span>
+                    <svg class="pill-icon icon-purple" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                    <span>Konfig</span>
+                    <span class="pill-dot" aria-hidden="true"></span>
+                </button>
+
+                <!-- Pílula 2: Chat -->
+                <button type="button"
+                        id="pill-chat"
+                        aria-pressed="@(_currentView == StudioView.Chat ? "true" : "false")"
+                        class="glass-pill-canonical @(_currentView == StudioView.Chat ? "pill-active" : "")"
+                        @onclick="() => SelectViewAsync(StudioView.Chat)">
+                    <span class="shimmer-reflection" aria-hidden="true"></span>
+                    <svg class="pill-icon icon-purple" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+                    </svg>
+                    <span>Chat</span>
+                    <span class="pill-dot" aria-hidden="true"></span>
+                </button>
+
+                <!-- Pílula 3: Telemetria -->
+                <button type="button"
+                        id="pill-telemetria"
+                        aria-pressed="@(_currentView == StudioView.Telemetria ? "true" : "false")"
+                        class="glass-pill-canonical @(_currentView == StudioView.Telemetria ? "pill-active" : "")"
+                        @onclick="() => SelectViewAsync(StudioView.Telemetria)">
+                    <span class="shimmer-reflection" aria-hidden="true"></span>
+                    <svg class="pill-icon icon-sky" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                    </svg>
+                    <span>Telemetria</span>
+                    <span class="pill-dot" aria-hidden="true"></span>
+                </button>
+            </div>
+        </nav>
+    </div>
+
+    <!-- Área Central Dinâmica -->
+    <main class="bh-main">
+        @switch (_currentView)
+        {
+            case StudioView.Konfig:
+                <KonfigSection OnNavigate="SelectViewAsync" OnNotify="ShowToastAsync" />
+                break;
+
+            case StudioView.Chat:
+                <ChatSection OnNavigate="SelectViewAsync" OnNotify="ShowToastAsync" />
+                break;
+
+            case StudioView.Telemetria:
+                <TelemetriaSection OnNavigate="SelectViewAsync" />
+                break;
+
+            default:
+                <EntrySection OnNavigate="SelectViewAsync" />
+                break;
+        }
+    </main>
+
+    @if (!string.IsNullOrEmpty(_toastMessage))
+    {
+        <div class="bh-toast" role="status" aria-live="polite">
+            <span class="bh-toast-pill">
+                <span class="pill-dot" style="background-color: #8b5cf6;" aria-hidden="true"></span>
+                <span>@_toastMessage</span>
+            </span>
+        </div>
+    }
+
+    <!-- Rodapé Nativo Discreto -->
+    <footer class="bh-footer">
+        <div class="bh-meta-mono">
+            <span class="bh-meta-strong">Projeto BlackHole</span>
+            <span class="bh-sep">•</span>
+            <span>C# + .NET 9 + Blazor Hybrid</span>
+            <span class="bh-sep">•</span>
+            <span style="color: #047857; font-weight: 600;">Zero Cloud Leakage</span>
+        </div>
+
+        <div class="bh-meta-mono">
+            <span>Atalhos:</span>
+            <span><kbd class="bh-kbd">[K]</kbd> Konfig</span>
+            <span class="bh-sep">|</span>
+            <span><kbd class="bh-kbd">[C]</kbd> Chat</span>
+            <span class="bh-sep">|</span>
+            <span><kbd class="bh-kbd">[T]</kbd> Telemetria</span>
+            <span class="bh-sep">|</span>
+            <span><kbd class="bh-kbd">[ESC]</kbd> Início</span>
+        </div>
+    </footer>
+</div>
+
+@code {
+    private StudioView _currentView = StudioView.Entry;
+    private DotNetObjectReference<Home>? _dotNetRef;
+    private string? _toastMessage;
+    private CancellationTokenSource? _toastCts;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _dotNetRef = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("blackHoleUi.registerShortcuts", _dotNetRef);
+        }
+    }
+
+    [JSInvokable]
+    public async Task OnShortcutKey(string targetName)
+    {
+        if (Enum.TryParse<StudioView>(targetName, ignoreCase: true, out var target))
+        {
+            await SelectViewAsync(target);
+            StateHasChanged();
+        }
+    }
+
+    private async Task SelectViewAsync(StudioView view)
+    {
+        _currentView = view;
+
+        var pillId = view switch
+        {
+            StudioView.Konfig => "pill-konfig",
+            StudioView.Chat => "pill-chat",
+            StudioView.Telemetria => "pill-telemetria",
+            _ => null
+        };
+
+        var headingId = view switch
+        {
+            StudioView.Konfig => "heading-konfig",
+            StudioView.Chat => "heading-chat",
+            StudioView.Telemetria => "heading-telemetria",
+            _ => "heading-entry"
+        };
+
+        await JS.InvokeVoidAsync("blackHoleUi.pulsePillAndFocus", pillId, headingId);
+    }
+
+    private async Task ShowToastAsync(string message)
+    {
+        _toastCts?.Cancel();
+        _toastCts?.Dispose();
+        _toastCts = new CancellationTokenSource();
+        var token = _toastCts.Token;
+
+        _toastMessage = message;
+        StateHasChanged();
+
+        try
+        {
+            await Task.Delay(2800, token);
+            _toastMessage = null;
+            StateHasChanged();
+        }
+        catch (TaskCanceledException)
+        {
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _toastCts?.Cancel();
+        _toastCts?.Dispose();
+
+        try
+        {
+            await JS.InvokeVoidAsync("blackHoleUi.unregisterShortcuts");
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+
+        _dotNetRef?.Dispose();
+    }
+}
