@@ -181,5 +181,30 @@ A comunicação deve ser feita via `HttpClient` usando o endpoint compatível co
   "top_p": 0.9,
   "max_tokens": 512,
   "stream": false
-} 
-   
+}
+```
+
+------------ Jujake
+
+### 5  Módulo de Configurações do Motor (KoboldCpp Settings) — Estruturado Implementado
+
+- **Base de Conhecimento:** Mapeamento completo realizado a partir da documentação oficial (Wiki do KoboldCpp), utilizando exclusivamente parâmetros e flags ativos.
+- **Separação de Escopo (UI ↔ Motor):**
+  - **Parâmetros em Tempo Real (API JSON):** Samplers e regras de geração enviados por requisição (`/v1/chat/completions`), com aplicação imediata sem reiniciar o motor.
+  - **Argumentos de Inicialização (CLI):** Flags passadas diretamente ao executável `koboldcpp.exe` gerenciado em segundo plano pelo C# (`--skiplauncher`), com aplicação mediante reinício controlado do processo.
+- **Estrutura da Aba de Configurações (Controles Interativos):**
+  - Organização em **7 sub-abas** utilizando **Toggles**, **Deslizadores (Sliders com min/max/step/padrão da Wiki)**, **Selects** e **Seletores de Arquivo/Pasta**:
+    1. *Samplers e Geração (API):* Temperature, Max Tokens, Top-P/K, Min-P, Top-A, TFS, Typical, DynaTemp, XTC, DRY, Mirostat, Streaming, EOS Ban, Grammar (GBNF) e Stop/Ban.
+    2. *Modelo e Launcher (CLI):* Seleção de `.gguf`, `.kcpps`, `--skiplauncher` e diretórios.
+    3. *Hardware, Memória e GPU (CLI):* Backend (Auto/CUDA/Vulkan/CPU), GPU Layers, Autofit, Context Size, Threads, Batch Size, Flash Attention, KV Quantization, SWA, MMAP/MLOCK e MoE.
+    4. *Contexto, Templates, RoPE e LoRA (CLI):* Context Shifting, Fast Forwarding, Smart Cache, Jinja/JinjaTools, Adapters, RoPE Scaling e LoRA de texto.
+    5. *Multimodal, Áudio, Embeddings e Draft (CLI):* `mmproj` (Visão/Áudio), Whisper (STT), TTS (Kokoro/Qwen3TTS/OuteTTS), Embeddings e Speculative Decoding.
+    6. *Imagem e Música (CLI):* Parâmetros Stable Diffusion (`--sd*`) e AceStep (`--music*`).
+    7. *Rede, Segurança, MCP, Admin e Debug (CLI):* Host/Port, Senha, SSL, Rate/Gen Limit, `mcp.json`, WebSearch, Admin/Router/Autoswap Mode, Logs e Horde.
+- **Validação e Geração Automática:**
+  - Implementação de validador de regras e conflitos da Wiki (ex.: `Autofit` vs `TensorSplit`/`MoECPU`, `SWA` vs `ContextShift`, `RouterMode` vs `AdminMode`, `Mirostat` vs samplers clássicos).
+  - Construtor automático de argumentos CLI (`KoboldArgumentBuilder`) ligado diretamente aos estados da interface Blazor.
+- **Artefatos Gerados:**
+  - `docs/KOBOLD_SETTINGS_SPEC.md` (especificação completa dos controles e regras).
+  - `Configuration/KoboldConfiguration.cs` (modelos tipados `KoboldSamplerOptions`, `KoboldCliOptions`, `KoboldSettingsValidator` e `KoboldArgumentBuilder`).
+- **Status:** Especificação e estrutura C# concluídas; pendente apenas integração nos componentes visuais da interface e persistência local (sem banco de dados nesta etapa).
