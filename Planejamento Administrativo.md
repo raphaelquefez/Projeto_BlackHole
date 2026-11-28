@@ -66,7 +66,7 @@ Bootstrap mínimo sem estrutura de negócio/UI: MainWindow.xaml, MainWindow.xaml
 
 ------------ Hamgái
 
-### 2.2 Arquitetura de Arquivos da UI (src/BlackHole.App) - Antigravity versão Atual
+### 2.2 Arquitetura de Arquivos da UI (src/BlackHole.App) - Antigravity versão Atual - IMPLEMENTADA 27/11/2026
 
 A interface está dividida em 3 camadas desacopladas (sem dependência de Tailwind CDN, funcionando 100% offline):
 
@@ -90,9 +90,9 @@ src/BlackHole.App/
 
     Comunicação entre componentes: Home.razor controla _currentView (StudioView) e alterna as seções via @switch, recebendo eventos dos filhos por EventCallback<StudioView> OnNavigate e EventCallback<string> OnNotify (para o toast flutuante).
 
-### 2.3 Regras de Layout e Responsividade 
+### 2.3 Regras de Layout e Responsividade - **EM ANÁLISE PRIORIDADE 2**
 
-> Verificar e analisar os pontos abaixo para selecionar pontos chaves na UI para adicionar ao design já existente. **PRIORIDADE 2**
+> Verificar e analisar os pontos abaixo para selecionar pontos chaves na UI para adicionar ao design já existente. 
 
 1. **Esqueleto Principal (`CSS Grid`):**
    - Dividir a tela em 2 colunas:
@@ -111,7 +111,7 @@ src/BlackHole.App/
 
 ---------- Hamgái
 
-### 2.4 Regras de Layout e responsividade criadas pelo antigravity
+### 2.4 Regras de Layout e responsividade criadas pelo antigravity - IMPLEMENTADO 27/11/2026
 
 Regras de Layout e Responsividade (Flexbox + CSS Grid)
 
@@ -132,7 +132,7 @@ Painel Dividido da Telemetria (app.css): proporção 5fr 7fr → empilha em 1 co
 Formulário Konfig (app.css): 2 colunas → empilha em 1 coluna em max-width: 820px.
 Janela Desktop (MainWindow.xaml): Inicia em 1360×820 centralizada, com trava mínima em 960×640 e cabeçalhos/rodapés com flex-wrap: wrap.
 
-## 3. Estrutura Interna do Chat
+## 3. Estrutura Interna do Chat - IMPLEMENTADO 27/11/2026
 
 strutura Interna do Chat (ChatSection.razor)
 
@@ -148,7 +148,7 @@ Composer / Barra de Envio (<form class="bh-chat-composer">):
 Fixo no rodapé do card (display: flex; gap: 0.75rem), com <input> ligado a _draftPrompt e envio por Enter ou clique em Enviar ↵ (@onsubmit:preventDefault).
 Os atalhos globais (K, C, T) em ui-interop.js são automaticamente ignorados enquanto o cursor está dentro do <input> (e pressionar ESC ali apenas tira o foco do campo).
 
-## 4. Argumentos e Integração do KoboldCpp
+## 4. Argumentos e Integração do KoboldCpp - PARCIALMENTE IMPLEMENTADO
 
 ### 4.1 Argumentos de Linha de Comando (Inicialização do Motor `koboldcpp.exe`)
 Ao iniciar o KoboldCpp (manualmente no MVP ou via script/processo C# no futuro), utilizar os seguintes argumentos padrão para manter o sistema leve, local e sem janelas extras:
