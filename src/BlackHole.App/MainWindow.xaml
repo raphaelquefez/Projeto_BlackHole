@@ -9,6 +9,7 @@
         Title="BlackHole — Local LLM Studio"
         Height="820" Width="1360"
         MinHeight="640" MinWidth="960"
+        WindowState="Maximized"
         WindowStartupLocation="CenterScreen"
         Background="#F8F6F0">
     <Grid Background="#F8F6F0">

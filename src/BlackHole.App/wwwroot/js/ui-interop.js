@@ -6,6 +6,102 @@ window.blackHoleUi = (() => {
         return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     }
 
+    function syncRangeVisual(el) {
+        const min = parseFloat(el.min);
+        const max = parseFloat(el.max);
+        const val = parseFloat(el.value);
+        if (!Number.isNaN(min) && !Number.isNaN(max) && max > min && !Number.isNaN(val)) {
+            const pct = Math.max(0, Math.min(100, ((val - min) / (max - min)) * 100));
+            el.style.setProperty('--slider-progress', pct.toFixed(1) + '%');
+        }
+        const combo = el.closest('.bh-slider-combo');
+        if (combo) {
+            const numInput = combo.querySelector('.bh-num-compact');
+            if (numInput && document.activeElement !== numInput) {
+                const stopsAttr = el.getAttribute('data-stops');
+                if (stopsAttr) {
+                    const stops = stopsAttr.split(',');
+                    const idx = Math.round(val);
+                    if (idx >= 0 && idx < stops.length) {
+                        numInput.value = stops[idx];
+                    }
+                } else {
+                    numInput.value = el.value;
+                }
+            }
+        }
+    }
+
+    document.addEventListener('input', (e) => {
+        const target = e.target;
+        if (target && target.classList && target.classList.contains('bh-range')) {
+            syncRangeVisual(target);
+        }
+    }, { passive: true });
+
+    let tooltipEl = null;
+
+    function ensureTooltipEl() {
+        if (!tooltipEl) {
+            tooltipEl = document.createElement('div');
+            tooltipEl.id = 'bh-floating-tooltip';
+            tooltipEl.className = 'bh-floating-tooltip';
+            tooltipEl.setAttribute('role', 'tooltip');
+            document.body.appendChild(tooltipEl);
+        }
+        return tooltipEl;
+    }
+
+    function showTooltip(anchor) {
+        const text = anchor.getAttribute('data-tip');
+        if (!text) return;
+
+        const el = ensureTooltipEl();
+        el.textContent = text;
+        el.setAttribute('data-visible', 'true');
+
+        const rect = anchor.getBoundingClientRect();
+        const tipRect = el.getBoundingClientRect();
+        const margin = 8;
+
+        let top = rect.top - tipRect.height - margin;
+        if (top < margin) {
+            top = rect.bottom + margin;
+        }
+
+        let left = rect.left + (rect.width / 2) - (tipRect.width / 2);
+        left = Math.max(margin, Math.min(window.innerWidth - tipRect.width - margin, left));
+
+        el.style.top = Math.round(top) + 'px';
+        el.style.left = Math.round(left) + 'px';
+    }
+
+    function hideTooltip() {
+        if (tooltipEl) {
+            tooltipEl.removeAttribute('data-visible');
+        }
+    }
+
+    document.addEventListener('mouseover', (e) => {
+        const tip = e.target && e.target.closest ? e.target.closest('.bh-help-tip') : null;
+        if (tip) showTooltip(tip);
+    });
+
+    document.addEventListener('mouseout', (e) => {
+        const tip = e.target && e.target.closest ? e.target.closest('.bh-help-tip') : null;
+        if (tip) hideTooltip();
+    });
+
+    document.addEventListener('focusin', (e) => {
+        const tip = e.target && e.target.closest ? e.target.closest('.bh-help-tip') : null;
+        if (tip) showTooltip(tip);
+    });
+
+    document.addEventListener('focusout', (e) => {
+        const tip = e.target && e.target.closest ? e.target.closest('.bh-help-tip') : null;
+        if (tip) hideTooltip();
+    });
+
     function onKeyDown(e) {
         if (!dotNetHelper) return;
         if (e.ctrlKey || e.altKey || e.metaKey) return;

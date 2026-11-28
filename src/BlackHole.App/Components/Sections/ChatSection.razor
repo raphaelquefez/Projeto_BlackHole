@@ -2,58 +2,75 @@
 @inject KoboldEngineService Engine
 
 <section class="glass-card bh-panel-medium bh-chat-panel" aria-labelledby="heading-chat">
-    <div class="bh-panel-header" style="margin-bottom: 1rem; padding-bottom: 0.85rem;">
-        <div class="bh-title-row">
+    <h2 id="heading-chat" tabindex="-1" class="visually-hidden bh-heading-focus">Chat</h2>
+
+    <aside class="bh-chat-sidebar" aria-label="Sessões de chat">
+        <div class="bh-chat-sidebar-head">
             <span class="bh-status-dot"
-                  style="background-color: @(IsConnected ? "#10b981" : "#a8a29e");"
+                  title="@(IsConnected ? "Motor Online" : "Motor em Standby")"
+                  style="background-color: @(IsConnected ? "#10b981" : "#a8a29e"); flex-shrink: 0;"
                   aria-hidden="true"></span>
-            <h2 id="heading-chat" tabindex="-1" class="bh-panel-title bh-heading-focus" style="font-size: 1rem;">
-                Chat Local • Projeto BlackHole
-            </h2>
-            <span class="bh-tag bh-tag-purple">@ActiveModelLabel</span>
-            <span class="bh-tag bh-tag-emerald">⚡ Temp @Engine.Settings.Samplers.Temperature.ToString("0.00") • Max @Engine.Settings.Samplers.MaxTokens</span>
-        </div>
-
-        <div style="display: flex; align-items: center; gap: 0.5rem;">
-            <button type="button" class="bh-ghost-btn" @onclick="() => OnNavigate.InvokeAsync(StudioView.Konfig)">
-                Ajustar Samplers ⚡
-            </button>
-            <button type="button" class="bh-ghost-btn" @onclick="() => OnNavigate.InvokeAsync(StudioView.Entry)">
-                Voltar ao Início ✕
+            <button type="button" class="bh-chat-new-btn" @onclick="CreateNewSession">
+                + Novo Chat
             </button>
         </div>
-    </div>
 
-    <div class="bh-chat-messages bh-scroll">
-        @foreach (var msg in _messages)
-        {
-            <div class="bh-msg-row">
-                <div class="bh-avatar @(msg.IsUser ? "bh-avatar-user" : "bh-avatar-ai")">
-                    @(msg.IsUser ? "DEV" : "BH")
+        <div class="bh-chat-session-list bh-scroll" role="list">
+            @foreach (var session in _sessions)
+            {
+                var isActive = session.Id == _activeSession.Id;
+                <div class="bh-chat-session-item" data-active="@(isActive ? "true" : "false")" role="listitem">
+                    <button type="button"
+                            class="bh-chat-session-btn"
+                            title="@session.Title"
+                            aria-current="@(isActive ? "true" : null)"
+                            @onclick="() => SelectSession(session)">
+                        @session.Title
+                    </button>
+                    <button type="button"
+                            class="bh-chat-session-del"
+                            title="Excluir chat"
+                            aria-label="Excluir @session.Title"
+                            @onclick="() => DeleteSession(session)">
+                        ✕
+                    </button>
                 </div>
-                <div class="bh-bubble @(msg.IsUser ? "bh-bubble-user" : "bh-bubble-ai")">
-                    <div style="white-space: pre-wrap;">@msg.Text</div>
-                    @if (!string.IsNullOrEmpty(msg.CodeSample))
-                    {
-                        <pre class="bh-code-block">@msg.CodeSample</pre>
-                    }
-                </div>
-            </div>
-        }
-    </div>
+            }
+        </div>
+    </aside>
 
-    <form class="bh-chat-composer" @onsubmit="HandleSendAsync" @onsubmit:preventDefault>
-        <input type="text"
-               class="bh-input"
-               disabled="@_isSending"
-               placeholder="Digite uma instrução para o KoboldCpp local..."
-               aria-label="Mensagem para o agente local"
-               @bind="_draftPrompt" />
-        <button type="submit" class="bh-btn bh-btn-primary" disabled="@_isSending">
-            <span>@(_isSending ? "Gerando..." : "Enviar")</span>
-            <span style="opacity: 0.78;">↵</span>
-        </button>
-    </form>
+    <div class="bh-chat-main">
+        <div class="bh-chat-messages bh-scroll">
+            @foreach (var msg in _activeSession.Messages)
+            {
+                <div class="bh-msg-row">
+                    <div class="bh-avatar @(msg.IsUser ? "bh-avatar-user" : "bh-avatar-ai")">
+                        @(msg.IsUser ? "DEV" : "BH")
+                    </div>
+                    <div class="bh-bubble @(msg.IsUser ? "bh-bubble-user" : "bh-bubble-ai")">
+                        <div style="white-space: pre-wrap;">@msg.Text</div>
+                        @if (!string.IsNullOrEmpty(msg.CodeSample))
+                        {
+                            <pre class="bh-code-block">@msg.CodeSample</pre>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+
+        <form class="bh-chat-composer" @onsubmit="HandleSendAsync" @onsubmit:preventDefault>
+            <input type="text"
+                   class="bh-input"
+                   disabled="@_isSending"
+                   placeholder="Digite uma instrução para o KoboldCpp local..."
+                   aria-label="Mensagem para o agente local"
+                   @bind="_draftPrompt" />
+            <button type="submit" class="bh-btn bh-btn-primary" disabled="@_isSending">
+                <span>@(_isSending ? "Gerando..." : "Enviar")</span>
+                <span style="opacity: 0.78;">↵</span>
+            </button>
+        </form>
+    </div>
 </section>
 
 @code {
@@ -65,42 +82,85 @@
 
     private string _draftPrompt = string.Empty;
     private bool _isSending;
-    private readonly List<ChatMessageItem> _messages = [];
+    private int _sessionCounter;
+    private readonly List<ChatSession> _sessions = [];
+    private ChatSession _activeSession = null!;
 
     private bool IsConnected =>
         Engine.RunState == EngineRunState.Running || Engine.RunState == EngineRunState.ExternalServer;
 
-    private string ActiveModelLabel =>
-        !string.IsNullOrWhiteSpace(Engine.LoadedModelRemote)
-            ? Engine.LoadedModelRemote!
-            : !string.IsNullOrWhiteSpace(Engine.Settings.Cli.ModelPath)
-                ? System.IO.Path.GetFileName(Engine.Settings.Cli.ModelPath)
-                : "Modelo não selecionado";
-
     protected override async Task OnInitializedAsync()
     {
         Engine.OnStateChanged += HandleStateChanged;
+        CreateNewSession();
         await Engine.ProbeServerAsync();
 
-        _messages.Add(new ChatMessageItem(
-            false,
-            IsConnected
-                ? $"Conectado ao KoboldCpp em {Engine.GetBaseEndpointUrl()}. Os Samplers da Página 2 são aplicados em tempo real a cada mensagem."
-                : "Motor aguardando inicialização. Configure as 6 páginas na aba Konfig e clique em 'Inicializar KoboldCpp' para conversar em tempo real.",
-            Engine.BuildCliCommandPreview()));
+        if (_activeSession.Messages.Count == 1 && !_activeSession.HasUserMessage)
+        {
+            _activeSession.Messages[0] = CreateWelcomeMessage();
+        }
     }
+
+    private void CreateNewSession()
+    {
+        if (_isSending) return;
+        _sessionCounter++;
+        var session = new ChatSession(Guid.NewGuid(), $"Chat {_sessionCounter}");
+        session.Messages.Add(CreateWelcomeMessage());
+        _sessions.Insert(0, session);
+        _activeSession = session;
+    }
+
+    private void SelectSession(ChatSession session)
+    {
+        if (_isSending) return;
+        _activeSession = session;
+    }
+
+    private void DeleteSession(ChatSession session)
+    {
+        if (_isSending) return;
+        var idx = _sessions.IndexOf(session);
+        if (idx < 0) return;
+
+        _sessions.RemoveAt(idx);
+        if (_sessions.Count == 0)
+        {
+            CreateNewSession();
+            return;
+        }
+
+        if (_activeSession.Id == session.Id)
+        {
+            _activeSession = _sessions[Math.Min(idx, _sessions.Count - 1)];
+        }
+    }
+
+    private ChatMessageItem CreateWelcomeMessage() => new(
+        false,
+        IsConnected
+            ? $"Conectado ao KoboldCpp em {Engine.GetBaseEndpointUrl()}. Os Samplers da Página 2 são aplicados em tempo real a cada mensagem."
+            : "Motor aguardando inicialização. Configure as 6 páginas na aba Konfig e clique em 'Inicializar KoboldCpp' para conversar em tempo real.",
+        Engine.BuildCliCommandPreview());
 
     private async Task HandleSendAsync()
     {
         var text = _draftPrompt.Trim();
         if (string.IsNullOrEmpty(text) || _isSending) return;
 
-        _messages.Add(new ChatMessageItem(true, text, null));
+        var targetSession = _activeSession;
+        if (!targetSession.HasUserMessage)
+        {
+            targetSession.Title = text.Length > 26 ? text[..26].TrimEnd() + "…" : text;
+            targetSession.HasUserMessage = true;
+        }
+
+        targetSession.Messages.Add(new ChatMessageItem(true, text, null));
         _draftPrompt = string.Empty;
 
         if (!await Engine.ProbeServerAsync() && Engine.RunState != EngineRunState.Running)
         {
-            _messages.Add(new ChatMessageItem(
+            targetSession.Messages.Add(new ChatMessageItem(
                 false,
                 $"O motor KoboldCpp ainda não está respondendo em {Engine.GetBaseEndpointUrl()}. Inicie-o na aba Konfig.",
                 Engine.BuildCliCommandPreview()));
@@ -110,13 +170,13 @@
 
         _isSending = true;
         var assistantMsg = new ChatMessageItem(false, "…", null);
-        _messages.Add(assistantMsg);
+        targetSession.Messages.Add(assistantMsg);
         StateHasChanged();
 
         try
         {
-            var history = _messages
-                .Take(_messages.Count - 1)
+            var history = targetSession.Messages
+                .Take(targetSession.Messages.Count - 1)
                 .Where(m => m.CodeSample is null)
                 .Select(m => (Role: m.IsUser ? "user" : "assistant", Content: m.Text))
                 .ToList();
@@ -147,6 +207,14 @@
     public void Dispose()
     {
         Engine.OnStateChanged -= HandleStateChanged;
+    }
+
+    private sealed class ChatSession(Guid id, string title)
+    {
+        public Guid Id { get; } = id;
+        public string Title { get; set; } = title;
+        public bool HasUserMessage { get; set; }
+        public List<ChatMessageItem> Messages { get; } = [];
     }
 
     private sealed class ChatMessageItem(bool isUser, string text, string? codeSample)

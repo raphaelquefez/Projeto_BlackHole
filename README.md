@@ -20,10 +20,10 @@ Inteligência Artificial Local e Autônoma desenvolvida para Windows com foco em
 
 ## ⚙️ Aba Konfig — Orquestração Completa do KoboldCpp
 
-A aba **Konfig** organiza todos os parâmetros oficiais do KoboldCpp em **6 páginas roláveis horizontalmente** (navegação por setas **Anterior / Próxima**, indicadores diretos de seção ou gestos de rolagem lateral), divididas em dois escopos de execução:
+A aba **Konfig** organiza todos os parâmetros oficiais do KoboldCpp em **6 páginas roláveis horizontalmente** (navegação por setas **`<` / `>`**, pílulas diretas de módulo ou gestos de rolagem lateral), com janela maximizada, barra de navegação superior oculta (revelada no *hover*), layout compacto em **2 colunas** no Launcher e **3 colunas** nos demais módulos, além de **tooltips `?` em todas as 129 opções** baseados na Wiki oficial do KoboldCpp, divididos em dois escopos de execução:
 
-- **🔄 Inicialização (CLI Flags):** Argumentos montados pelo `KoboldEngineService` ao iniciar/reiniciar o processo `koboldcpp.exe`.
-- **⚡ Tempo Real (API JSON):** Aplicado instantaneamente a cada requisição em `/v1/chat/completions` sem reiniciar o motor.
+- **Inicialização (CLI Flags):** Argumentos montados pelo `KoboldEngineService` ao iniciar/reiniciar o processo `koboldcpp.exe`.
+- **Tempo Real (API JSON):** Aplicado instantaneamente a cada requisição em `/v1/chat/completions` sem reiniciar o motor.
 
 | Página | Seção | Escopo | Principais Controles |
 | :---: | :--- | :---: | :--- |
@@ -46,8 +46,8 @@ Projeto_BlackHole/
 ├── src/
 │   └── BlackHole.App/
 │       ├── Components/
-│       │   ├── Pages/           # Shell principal (Home.razor) e barra superior
-│       │   └── Sections/        # Entry, Konfig (6 páginas), Chat (SSE) e Telemetria
+│       │   ├── Pages/           # Shell principal (Home.razor: fundo cósmico, dock hover-reveal e palco 100vh)
+│       │   └── Sections/        # Entry, Konfig (6 módulos compactos + tooltips Wiki), Chat (sessões + SSE) e Telemetria
 │       ├── Models/              # Modelos tipados e regras de dependência (KoboldSettings.cs)
 │       ├── Services/            # Orquestrador KoboldEngineService e diálogos nativos WPF
 │       └── wwwroot/             # Design System CSS (app.css) e JS Interop (ui-interop.js)
@@ -61,8 +61,8 @@ Projeto_BlackHole/
 ### Fase 1: MVP Viável (Em andamento 🔄)
 - [x] Estrutura base do projeto em C# + .NET 9 (WPF `BlazorWebView` Hybrid)
 - [x] Interface responsiva com Design System próprio (CSS Grid, Flexbox e atalhos `[K]`, `[C]`, `[T]`, `[ESC]`)
-- [x] Aba **Konfig** com 6 seções deslizantes, validação de dependências e integração direta com flags CLI e JSON do KoboldCpp
-- [x] Inicialização/controle de processo do `koboldcpp.exe`, comunicação HTTP/SSE (`127.0.0.1:5001`), Chat em streaming e Telemetria (`/api/extra/perf`)
+- [x] Aba **Konfig** com 6 seções deslizantes em layout compacto (2 e 3 colunas), validação de dependências, sliders corrigidos (`InvariantCulture`), tooltips `?` da Wiki em todas as 129 opções e integração direta com flags CLI e JSON do KoboldCpp
+- [x] Inicialização/controle de processo do `koboldcpp.exe`, comunicação HTTP/SSE (`127.0.0.1:5001`), Chat em streaming com gerenciamento de múltiplas sessões (criar/alternar/excluir) e Telemetria (`/api/extra/perf`)
 - [ ] Arquivo local de memória contextual atualizado a cada turno (continuidade além do limite da janela de contexto)
 - [ ] Primeira missão autônoma do agente: criar, editar e mover arquivos locais
 

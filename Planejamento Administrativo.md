@@ -208,3 +208,20 @@ A comunicação deve ser feita via `HttpClient` usando o endpoint compatível co
   - `docs/KOBOLD_SETTINGS_SPEC.md` (especificação completa dos controles e regras).
   - `Configuration/KoboldConfiguration.cs` (modelos tipados `KoboldSamplerOptions`, `KoboldCliOptions`, `KoboldSettingsValidator` e `KoboldArgumentBuilder`).
 - **Status:** Especificação e estrutura C# concluídas; pendente apenas integração nos componentes visuais da interface e persistência local (sem banco de dados nesta etapa).
+
+---
+
+## 6. ATUALIZAÇÃO DE UI, CHAT E TOOLTIPS — IMPLEMENTADO 28/11/2026
+
+- **Janela & Shell (`MainWindow.xaml`, `Home.razor`, `app.css`):**
+  - Aplicativo configurado para abrir maximizado (`WindowState="Maximized"`), com altura travada em `100vh` sem rolagem externa.
+  - Removidos a barra superior (`bh-topbar`), o rodapé (`bh-footer`) e todos os emojis da interface; as 3 pílulas principais (`Konfig`, `Chat`, `Telemetria`) ficam ocultas no topo e aparecem suavemente no *hover*.
+- **Aba Konfig (`KonfigSection.razor`, `app.css`, `ui-interop.js`):**
+  - Removidos subtítulos de página, badges rosas de flags (`.bh-flag-pill`) e descrições embaixo das opções nos 6 módulos; títulos das abas centralizados e rodapé simplificado com setas `<` / `>` e pílulas sem numeração.
+  - **Launcher:** dividido em 2 colunas (executável/pesos empilhados à esquerda e comportamento do launcher à direita) + barra compacta de ações utilitárias.
+  - **Samplers, Hardware, Contexto/RoPE, Multimodal e Rede/MCP:** reorganizados em layout compacto de **3 colunas** (`.bh-samplers-split` e `.bh-modules-3col`) para caber na tela inteira.
+  - **Sliders:** corrigido o bug de arraste aleatório com `@bind:culture="CultureInfo.InvariantCulture"`, `@bind:event="onchange"` e sincronização visual em tempo real via JS.
+  - **Tooltips `?`:** adicionado ícone `?` ao lado de todas as **129 opções** com tooltip flutuante no *hover*/foco explicando cada argumento/função com base na Wiki oficial do KoboldCpp.
+- **Aba Chat (`ChatSection.razor`, `app.css`):**
+  - Removidos título, badges e botões do cabeçalho; adicionado menu lateral esquerdo sutil (`.bh-chat-sidebar`) com lista de sessões abertas, botão `+ Novo Chat`, alternância e exclusão de chats.
+- **Status:** Implementado e compilado com sucesso (`dotnet build BlackHole.sln --no-restore` — 0 avisos, 0 erros).
