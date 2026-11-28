@@ -132,7 +132,7 @@ Painel Dividido da Telemetria (app.css): proporção 5fr 7fr → empilha em 1 co
 Formulário Konfig (app.css): 2 colunas → empilha em 1 coluna em max-width: 820px.
 Janela Desktop (MainWindow.xaml): Inicia em 1360×820 centralizada, com trava mínima em 960×640 e cabeçalhos/rodapés com flex-wrap: wrap.
 
-## 3 - Estrutura Interna do Chat
+## 3. Estrutura Interna do Chat
 
 strutura Interna do Chat (ChatSection.razor)
 
