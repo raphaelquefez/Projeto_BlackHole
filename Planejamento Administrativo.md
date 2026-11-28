@@ -143,7 +143,7 @@ Header do Chat (.bh-panel-header): Fixo no topo do card, exibe o ponto de status
 Usa flex: 1; overflow-y: auto — apenas a lista de mensagens rola internamente, mantendo cabeçalho e barra de digitação sempre visíveis.
 Cada turno (.bh-msg-row) é uma linha Flex contendo:
 Avatar (.bh-avatar-user "DEV" ou .bh-avatar-ai "BH" em gradiente cósmico).
-Bolha (.bh-bubble-user ou .bh-bubble-ai com max-width: 44rem), já com suporte a renderizar blocos (<pre class="bh-code-block">) escuros para comandos/código abaixo do texto.
+Bolha (.bh-bubble-user ou .bh-bubble-ai com max-width: 44rem), já com suporte a renderizar blocos escuros para comandos/código abaixo do texto.
 Composer / Barra de Envio (<form class="bh-chat-composer">):
 Fixo no rodapé do card (display: flex; gap: 0.75rem), com <input> ligado a _draftPrompt e envio por Enter ou clique em Enviar ↵ (@onsubmit:preventDefault).
 Os atalhos globais (K, C, T) em ui-interop.js são automaticamente ignorados enquanto o cursor está dentro do <input> (e pressionar ESC ali apenas tira o foco do campo).
