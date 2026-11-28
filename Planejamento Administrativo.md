@@ -186,7 +186,7 @@ A comunicação deve ser feita via `HttpClient` usando o endpoint compatível co
 
 ------------ Jujake
 
-### ⚙️ Módulo de Configurações do Motor (KoboldCpp Settings) — Estruturado ✅
+### 5  Módulo de Configurações do Motor (KoboldCpp Settings) — Estruturado Implementado
 
 - **Base de Conhecimento:** Mapeamento completo realizado a partir da documentação oficial (Wiki do KoboldCpp), utilizando exclusivamente parâmetros e flags ativos.
 - **Separação de Escopo (UI ↔ Motor):**
