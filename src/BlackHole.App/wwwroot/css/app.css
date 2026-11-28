@@ -2313,6 +2313,65 @@ html, body {
     color: #c4b5fd;
 }
 
+:root[data-theme="dark"] .bh-label,
+:root[data-theme="dark"] .bh-panel-title,
+:root[data-theme="dark"] .bh-slide-banner strong,
+:root[data-theme="dark"] .bh-entry-title {
+    color: #f1f5f9;
+}
+
+:root[data-theme="dark"] .bh-field-hint,
+:root[data-theme="dark"] .bh-entry-subtitle,
+:root[data-theme="dark"] .bh-subtitle-mono {
+    color: #cbd5e1;
+}
+
+:root[data-theme="dark"] .bh-field-hint code,
+:root[data-theme="dark"] .bh-code-inline,
+:root[data-theme="dark"] .bh-meta-accent {
+    color: #c4b5fd;
+    background: rgba(109, 40, 217, 0.25);
+}
+
+:root[data-theme="dark"] .bh-field-error {
+    color: #fca5a5;
+}
+
+:root[data-theme="dark"] .bh-tag-chip {
+    background: rgba(91, 33, 182, 0.35);
+    border-color: rgba(167, 139, 250, 0.4);
+    color: #ede9fe;
+}
+
+:root[data-theme="dark"] .bh-tag-remove {
+    color: #ddd6fe;
+}
+
+:root[data-theme="dark"] .bh-alert-warn {
+    background: rgba(120, 53, 15, 0.35);
+    border-color: rgba(245, 158, 11, 0.45);
+    color: #fde68a;
+}
+
+:root[data-theme="dark"] .bh-alert-error {
+    background: rgba(127, 29, 29, 0.38);
+    border-color: rgba(248, 113, 113, 0.45);
+    color: #fecaca;
+}
+
+:root[data-theme="dark"] .bh-footer-chat-btn {
+    color: #c4b5fd;
+}
+
+:root[data-theme="dark"] .bh-footer-chat-btn:hover {
+    color: #ede9fe;
+}
+
+:root[data-theme="dark"] .bh-input::placeholder,
+:root[data-theme="dark"] .bh-textarea::placeholder {
+    color: #64748b;
+}
+
 :root[data-theme="dark"] .bh-panel-header,
 :root[data-theme="dark"] .bh-carousel-footer,
 :root[data-theme="dark"] .bh-chat-composer,
