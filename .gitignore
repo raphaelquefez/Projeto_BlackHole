@@ -31,6 +31,7 @@ Config/*.json
 *.gguf
 *.ggml
 *.safetensors
+*.onnx
 koboldcpp*.exe
 *.kcpps
 
