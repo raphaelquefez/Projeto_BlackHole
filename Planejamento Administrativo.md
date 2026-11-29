@@ -263,7 +263,6 @@ A comunicação deve ser feita via `HttpClient` usando o endpoint compatível co
 > - **Modo Escuro ("Modo Noturno Galáxia"):** Adicionado botão de alternância de tema `#pill-theme` (`.bh-theme-pill`) na barra superior *hover-reveal* (`Home.razor`), regras `:root[data-theme="dark"]` em `app.css` e funções `blackHoleUi.initTheme` / `blackHoleUi.toggleTheme` em `ui-interop.js`.
 > - **Paleta de Cores das Fontes:** Refeita a paleta tipográfica em `app.css` (com ajuste complementar em `KonfigSection.razor`) para contraste e legibilidade nos modos claro e escuro.
 
-
 ---
 
 ## 7. BRAINSTORM & ARQUITETURA — FASE DE VOZ DESACOPLADA (WHISPER + KOKORO) — 29/11/2026
