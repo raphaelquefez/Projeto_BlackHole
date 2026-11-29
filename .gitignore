@@ -34,6 +34,12 @@ Config/*.json
 koboldcpp*.exe
 *.kcpps
 
+## Banco de Dados SQLite Local (Dossiês)
+Data/*.db*
+*.db
+*.db-shm
+*.db-wal
+
 ## Arquivos temporários do Sistema Operacional
 Thumbs.db
 ehthumbs.db

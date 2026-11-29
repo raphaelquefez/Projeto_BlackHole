@@ -1,0 +1,345 @@
+@using System.Globalization
+@inject SqliteMemoryService MemoryDb
+
+<div class="bh-memory-shell">
+    <h2 id="heading-memoria" tabindex="-1" class="visually-hidden bh-heading-focus">Dossiê e Memórias SQLite</h2>
+
+    <div class="bh-memory-grid">
+        <!-- COLUNA ESQUERDA: PERFIL_USUARIO -->
+        <article class="glass-card bh-memory-card bh-memory-profile-card" aria-labelledby="heading-perfil-usuario">
+            <span class="bh-memory-table-label">TABELA SQLITE: PERFIL_USUARIO</span>
+
+            <header class="bh-memory-card-head">
+                <h3 id="heading-perfil-usuario" class="bh-memory-card-title">Dossiê do Usuário (Perfil Fixo)</h3>
+                <span class="bh-tag @(IsProfileDirty ? "bh-tag-amber" : "bh-tag-emerald")">
+                    @(IsProfileDirty ? "Editado" : "Sincronizado")
+                </span>
+            </header>
+
+            <p class="bh-memory-card-desc">
+                Informações permanentes injetadas automaticamente no cérebro da IA em todas as conversas:
+            </p>
+
+            @if (!string.IsNullOrWhiteSpace(_profileError))
+            {
+                <div class="bh-alert-banner bh-alert-error" role="alert">
+                    <span>@_profileError</span>
+                </div>
+            }
+
+            <textarea class="bh-textarea bh-memory-profile-textarea bh-scroll"
+                      aria-label="Conteúdo do Dossiê do Usuário (PERFIL_USUARIO)"
+                      placeholder="Nome: ..., Nick: ..., Hardware: ..."
+                      disabled="@_isSavingProfile"
+                      @bind="_profileDraft"
+                      @bind:event="oninput"></textarea>
+
+            <footer class="bh-memory-card-footer">
+                <button type="button"
+                        class="bh-btn bh-btn-secondary"
+                        disabled="@_isSavingProfile"
+                        @onclick="ReloadPerfilAsync">
+                    ↻ Recarregar
+                </button>
+                <button type="button"
+                        class="bh-btn bh-btn-primary"
+                        disabled="@_isSavingProfile"
+                        @onclick="SavePerfilAsync">
+                    @(_isSavingProfile ? "Salvando..." : "Salvar Perfil")
+                </button>
+            </footer>
+        </article>
+
+        <!-- COLUNA DIREITA: MEMORIAS -->
+        <article class="glass-card bh-memory-card bh-memory-list-card" aria-labelledby="heading-memorias-dia">
+            <span class="bh-memory-table-label">TABELA SQLITE: MEMORIAS</span>
+
+            <header class="bh-memory-card-head">
+                <h3 id="heading-memorias-dia" class="bh-memory-card-title">Memórias do Dia a Dia</h3>
+                <span class="bh-tag bh-tag-purple">@(_memorias.Count) memórias</span>
+            </header>
+
+            <div class="bh-memory-search-bar">
+                <input type="search"
+                       class="bh-input"
+                       aria-label="Pesquisar memórias"
+                       placeholder="Pesquisar memórias instantaneamente por palavras-chave, texto, categoria ou #ID..."
+                       @bind="_searchQuery"
+                       @bind:event="oninput"
+                       @bind:after="ApplySearchAsync" />
+            </div>
+
+            <form class="glass-subcard bh-memory-add-box" @onsubmit="AddMemoriaAsync" @onsubmit:preventDefault>
+                <div class="bh-memory-add-row1">
+                    <div class="bh-field">
+                        <label class="bh-label bh-memory-field-label" for="mem-categoria">CATEGORIA</label>
+                        <select id="mem-categoria"
+                                class="bh-select"
+                                disabled="@_isSavingMemoria"
+                                @bind="_newCategoria">
+                            @foreach (var cat in MemoryEntryRecord.DefaultCategories)
+                            {
+                                <option value="@cat">@cat</option>
+                            }
+                        </select>
+                    </div>
+
+                    <div class="bh-field">
+                        <label class="bh-label bh-memory-field-label" for="mem-palavras">PALAVRAS-CHAVE &amp; SINÔNIMOS</label>
+                        <input id="mem-palavras"
+                               type="text"
+                               class="bh-input"
+                               disabled="@_isSavingMemoria"
+                               placeholder="Ex: roteador wifi rede internet fibra"
+                               @bind="_newPalavrasChave" />
+                    </div>
+                </div>
+
+                <div class="bh-memory-add-row2">
+                    <input type="text"
+                           class="bh-input bh-memory-fact-input"
+                           aria-label="Resumo do fato para memorizar"
+                           disabled="@_isSavingMemoria"
+                           placeholder="Resumo claro do fato para memorizar..."
+                           @bind="_newResumoFato"
+                           @bind:event="oninput" />
+                    <button type="submit"
+                            class="bh-btn bh-btn-primary bh-memory-save-btn"
+                            disabled="@(_isSavingMemoria || string.IsNullOrWhiteSpace(_newResumoFato))">
+                        + Salvar Memória
+                    </button>
+                </div>
+            </form>
+
+            @if (!string.IsNullOrWhiteSpace(_memoriaError))
+            {
+                <div class="bh-alert-banner bh-alert-error" role="alert">
+                    <span>@_memoriaError</span>
+                </div>
+            }
+
+            <div class="bh-memory-items-wrap bh-scroll">
+                @if (_memorias.Count == 0)
+                {
+                    <div class="bh-memory-empty">
+                        @if (string.IsNullOrWhiteSpace(_searchQuery))
+                        {
+                            <span>Nenhuma memória registrada ainda. Converse no chat ou adicione manualmente acima.</span>
+                        }
+                        else
+                        {
+                            <span>Nenhuma memória encontrada para "@_searchQuery".</span>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <ul class="bh-memory-items-list">
+                        @foreach (var item in _memorias)
+                        {
+                            <li class="bh-memory-item">
+                                <div class="bh-memory-item-body">
+                                    <div class="bh-memory-item-meta">
+                                        <span class="bh-tag bh-tag-stone">#@item.Id</span>
+                                        <span class="bh-tag @GetCategoryTagClass(item.Categoria)">@item.Categoria</span>
+                                        @if (!string.IsNullOrWhiteSpace(item.PalavrasChave))
+                                        {
+                                            <span class="bh-memory-keywords" title="Palavras-chave">@item.PalavrasChave</span>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(item.CreatedAt))
+                                        {
+                                            <span class="bh-memory-date">@FormatTimestamp(item.CreatedAt)</span>
+                                        }
+                                    </div>
+                                    <p class="bh-memory-fact-text">@item.ResumoFato</p>
+                                </div>
+
+                                <button type="button"
+                                        class="bh-memory-del-btn"
+                                        title="Excluir memória #@item.Id"
+                                        aria-label="Excluir memória #@item.Id"
+                                        disabled="@_isSavingMemoria"
+                                        @onclick="() => DeleteMemoriaAsync(item)">
+                                    ✕
+                                </button>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        </article>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public EventCallback<StudioView> OnNavigate { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnNotify { get; set; }
+
+    private string _profileSavedContent = string.Empty;
+    private string _profileDraft = string.Empty;
+    private string? _profileError;
+    private bool _isSavingProfile;
+
+    private List<MemoryEntryRecord> _memorias = [];
+    private string _searchQuery = string.Empty;
+    private string _newCategoria = "geral";
+    private string _newPalavrasChave = string.Empty;
+    private string _newResumoFato = string.Empty;
+    private string? _memoriaError;
+    private bool _isSavingMemoria;
+
+    private bool IsProfileDirty =>
+        !string.Equals(_profileDraft, _profileSavedContent, StringComparison.Ordinal);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadPerfilAsync();
+        await LoadMemoriasAsync();
+    }
+
+    private async Task LoadPerfilAsync()
+    {
+        _profileError = null;
+        try
+        {
+            var perfil = await MemoryDb.GetPerfilUsuarioAsync();
+            _profileSavedContent = perfil.Conteudo;
+            _profileDraft = perfil.Conteudo;
+        }
+        catch (Exception ex)
+        {
+            _profileError = $"Erro ao carregar PERFIL_USUARIO: {ex.Message}";
+        }
+    }
+
+    private async Task ReloadPerfilAsync()
+    {
+        if (_isSavingProfile) return;
+        await LoadPerfilAsync();
+        if (string.IsNullOrWhiteSpace(_profileError))
+        {
+            await OnNotify.InvokeAsync("Perfil recarregado do SQLite.");
+        }
+    }
+
+    private async Task SavePerfilAsync()
+    {
+        if (_isSavingProfile) return;
+
+        _isSavingProfile = true;
+        _profileError = null;
+
+        try
+        {
+            var saved = await MemoryDb.SavePerfilUsuarioAsync(_profileDraft);
+            _profileSavedContent = saved.Conteudo;
+            _profileDraft = saved.Conteudo;
+            await OnNotify.InvokeAsync("Perfil salvo em PERFIL_USUARIO (Sincronizado).");
+        }
+        catch (Exception ex)
+        {
+            _profileError = $"Erro ao salvar PERFIL_USUARIO: {ex.Message}";
+        }
+        finally
+        {
+            _isSavingProfile = false;
+        }
+    }
+
+    private async Task LoadMemoriasAsync()
+    {
+        _memoriaError = null;
+        try
+        {
+            _memorias = await MemoryDb.GetMemoriasAsync(_searchQuery);
+        }
+        catch (Exception ex)
+        {
+            _memoriaError = $"Erro ao consultar MEMORIAS: {ex.Message}";
+        }
+    }
+
+    private Task ApplySearchAsync() => LoadMemoriasAsync();
+
+    private async Task AddMemoriaAsync()
+    {
+        if (_isSavingMemoria) return;
+
+        var resumo = _newResumoFato.Trim();
+        if (string.IsNullOrWhiteSpace(resumo))
+        {
+            return;
+        }
+
+        _isSavingMemoria = true;
+        _memoriaError = null;
+
+        try
+        {
+            var created = await MemoryDb.AddMemoriaAsync(_newCategoria, _newPalavrasChave, resumo);
+            _newPalavrasChave = string.Empty;
+            _newResumoFato = string.Empty;
+            await LoadMemoriasAsync();
+            await OnNotify.InvokeAsync($"Memória #{created.Id} salva no SQLite.");
+        }
+        catch (Exception ex)
+        {
+            _memoriaError = $"Erro ao salvar memória: {ex.Message}";
+        }
+        finally
+        {
+            _isSavingMemoria = false;
+        }
+    }
+
+    private async Task DeleteMemoriaAsync(MemoryEntryRecord item)
+    {
+        if (_isSavingMemoria || item.Id <= 0) return;
+
+        _isSavingMemoria = true;
+        _memoriaError = null;
+
+        try
+        {
+            await MemoryDb.DeleteMemoriaAsync(item.Id);
+            await LoadMemoriasAsync();
+            await OnNotify.InvokeAsync($"Memória #{item.Id} removida.");
+        }
+        catch (Exception ex)
+        {
+            _memoriaError = $"Erro ao excluir memória #{item.Id}: {ex.Message}";
+        }
+        finally
+        {
+            _isSavingMemoria = false;
+        }
+    }
+
+    private static string GetCategoryTagClass(string? category) => category?.ToLowerInvariant() switch
+    {
+        "hardware" => "bh-tag-cyan",
+        "projeto" => "bh-tag-purple",
+        "preferencia" => "bh-tag-emerald",
+        "estudo" => "bh-tag-amber",
+        _ => "bh-tag-stone"
+    };
+
+    private static string FormatTimestamp(string? isoTimestamp)
+    {
+        if (string.IsNullOrWhiteSpace(isoTimestamp))
+        {
+            return string.Empty;
+        }
+
+        return DateTimeOffset.TryParse(
+            isoTimestamp,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.RoundtripKind,
+            out var parsed)
+            ? parsed.ToLocalTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)
+            : isoTimestamp;
+    }
+}

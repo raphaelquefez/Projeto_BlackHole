@@ -46,6 +46,20 @@
                     <span class="pill-dot" aria-hidden="true"></span>
                 </button>
 
+                <!-- Pílula 3: Memórias SQLite -->
+                <button type="button"
+                        id="pill-memoria"
+                        aria-pressed="@(_currentView == StudioView.Memoria ? "true" : "false")"
+                        class="glass-pill-canonical @(_currentView == StudioView.Memoria ? "pill-active" : "")"
+                        @onclick="() => SelectViewAsync(StudioView.Memoria)">
+                    <span class="shimmer-reflection" aria-hidden="true"></span>
+                    <svg class="pill-icon icon-purple" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4" />
+                    </svg>
+                    <span>Memórias</span>
+                    <span class="pill-dot" aria-hidden="true"></span>
+                </button>
+
                 <!-- Pílula 3: Telemetria -->
                 <button type="button"
                         id="pill-telemetria"
@@ -96,6 +110,10 @@
 
             case StudioView.Chat:
                 <ChatSection OnNavigate="SelectViewAsync" OnNotify="ShowToastAsync" />
+                break;
+
+            case StudioView.Memoria:
+                <MemoriaSection OnNavigate="SelectViewAsync" OnNotify="ShowToastAsync" />
                 break;
 
             case StudioView.Telemetria:
@@ -162,6 +180,7 @@
         {
             StudioView.Konfig => "pill-konfig",
             StudioView.Chat => "pill-chat",
+            StudioView.Memoria => "pill-memoria",
             StudioView.Telemetria => "pill-telemetria",
             _ => null
         };
@@ -170,6 +189,7 @@
         {
             StudioView.Konfig => "heading-konfig",
             StudioView.Chat => "heading-chat",
+            StudioView.Memoria => "heading-memoria",
             StudioView.Telemetria => "heading-telemetria",
             _ => "heading-entry"
         };

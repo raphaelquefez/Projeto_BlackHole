@@ -124,6 +124,9 @@ window.blackHoleUi = (() => {
         } else if (key === 'c') {
             e.preventDefault();
             dotNetHelper.invokeMethodAsync('OnShortcutKey', 'Chat');
+        } else if (key === 'm') {
+            e.preventDefault();
+            dotNetHelper.invokeMethodAsync('OnShortcutKey', 'Memoria');
         } else if (key === 't') {
             e.preventDefault();
             dotNetHelper.invokeMethodAsync('OnShortcutKey', 'Telemetria');

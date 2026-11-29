@@ -18,6 +18,7 @@ public partial class MainWindow : Window
         serviceCollection.AddSingleton<HttpClient>();
         serviceCollection.AddSingleton<NativeDialogService>();
         serviceCollection.AddSingleton<KoboldEngineService>();
+        serviceCollection.AddSingleton<SqliteMemoryService>();
 #if DEBUG
         serviceCollection.AddBlazorWebViewDeveloperTools();
 #endif
