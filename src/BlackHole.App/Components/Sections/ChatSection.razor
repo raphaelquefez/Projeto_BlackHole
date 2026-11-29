@@ -1,5 +1,9 @@
 @implements IDisposable
 @inject KoboldEngineService Engine
+@inject VoiceConfigService VoiceConfig
+@inject WhisperService Whisper
+@inject KokoroService Kokoro
+@inject GlobalHotkeyService Hotkeys
 
 <section class="glass-card bh-panel-medium bh-chat-panel" aria-labelledby="heading-chat">
     <h2 id="heading-chat" tabindex="-1" class="visually-hidden bh-heading-focus">Chat</h2>
@@ -37,6 +41,21 @@
                 </div>
             }
         </div>
+
+        <div class="bh-chat-sidebar-foot">
+            <label class="bh-chat-autoread-row" for="sw-chat-autoread" title="Lê automaticamente cada resposta da IA usando o Kokoro FP32">
+                <span>Auto-ler IA</span>
+                <input id="sw-chat-autoread"
+                       type="checkbox"
+                       role="switch"
+                       class="bh-switch"
+                       @bind="VoiceConfig.Settings.KokoroAutoReadChat"
+                       @bind:after="SaveAutoRead" />
+            </label>
+            <button type="button" class="bh-ghost-btn bh-chat-voice-link" @onclick="() => OnNavigate.InvokeAsync(StudioView.Voz)">
+                Configurar Voz [V]
+            </button>
+        </div>
     </aside>
 
     <div class="bh-chat-main">
@@ -53,16 +72,85 @@
                         {
                             <pre class="bh-code-block">@msg.CodeSample</pre>
                         }
+                        @if (!msg.IsUser && msg.CodeSample is null && !string.IsNullOrWhiteSpace(msg.Text) && msg.Text != "…")
+                        {
+                            var isThisSpeaking = _speakingMessageId == msg.Id && (Kokoro.IsSpeaking || Kokoro.IsSynthesizing);
+                            <div class="bh-bubble-actions">
+                                <button type="button"
+                                        class="bh-speak-btn @(isThisSpeaking ? "bh-speak-btn-active" : "")"
+                                        title="@(isThisSpeaking ? "Parar leitura (mantém o texto)" : "Escutar com Kokoro FP32")"
+                                        @onclick="() => ToggleSpeakMessageAsync(msg)">
+                                    <svg width="13" height="13" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                                        @if (isThisSpeaking)
+                                        {
+                                            <rect x="6" y="6" width="12" height="12" rx="2" stroke-width="2" />
+                                        }
+                                        else
+                                        {
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072M18.364 5.636a9 9 0 010 12.728M11 5L6 9H3v6h3l5 4V5z" />
+                                        }
+                                    </svg>
+                                    <span>@(isThisSpeaking ? "Parar" : "Escutar")</span>
+                                </button>
+                            </div>
+                        }
                     </div>
                 </div>
             }
         </div>
 
+        <!-- Mini-Barra de Voz no Chat (Parar interrompe a voz/finaliza ditado sem cancelar o texto) -->
+        @if (ShowVoiceMiniBar)
+        {
+            <div class="bh-chat-voice-bar" role="status" aria-live="polite">
+                <div class="bh-chat-voice-bar-info">
+                    <span class="bh-status-dot @(Whisper.IsRecording ? "bh-dot-rec" : "")"
+                          style="background-color: @VoiceBarDotColor; flex-shrink: 0;"></span>
+                    <span class="bh-chat-voice-bar-title">@VoiceBarLabel</span>
+                </div>
+                <div class="bh-chat-voice-bar-actions">
+                    @if (Whisper.IsRecording)
+                    {
+                        <button type="button" class="bh-btn bh-btn-danger bh-btn-sm" @onclick="ToggleDictationAsync">
+                            Parar Ditado
+                        </button>
+                    }
+                    else if (Kokoro.IsSpeaking || Kokoro.IsSynthesizing)
+                    {
+                        <button type="button" class="bh-btn bh-btn-danger bh-btn-sm" @onclick="() => Kokoro.StopSpeaking()">
+                            Parar
+                        </button>
+                    }
+                    else if (Kokoro.HasReplayableAudio)
+                    {
+                        <button type="button" class="bh-btn bh-btn-secondary bh-btn-sm" @onclick="() => _ = Kokoro.ReplayLastAsync()">
+                            Ouvir de Novo
+                        </button>
+                        <button type="button" class="bh-ghost-btn bh-btn-sm" title="Ocultar barra" @onclick="() => Kokoro.DismissMiniPlayer()">
+                            ✕
+                        </button>
+                    }
+                </div>
+            </div>
+        }
+
         <form class="bh-chat-composer" @onsubmit="HandleSendAsync" @onsubmit:preventDefault>
+            <button type="button"
+                    class="bh-btn bh-mic-btn @(Whisper.IsRecording ? "bh-mic-btn-recording" : "bh-btn-secondary")"
+                    disabled="@(_isSending || Whisper.IsTranscribing)"
+                    title="@(Whisper.IsRecording ? "Parar e transcrever ditado (Whisper)" : "Ditar com Whisper (Push-to-Talk)")"
+                    aria-label="@(Whisper.IsRecording ? "Parar ditado" : "Ditar com Whisper")"
+                    @onclick="ToggleDictationAsync">
+                <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z" />
+                </svg>
+                <span>@(Whisper.IsRecording ? "Parar" : (Whisper.IsTranscribing ? "..." : "Ditar"))</span>
+            </button>
+
             <input type="text"
                    class="bh-input"
                    disabled="@_isSending"
-                   placeholder="Digite uma instrução para o KoboldCpp local..."
+                   placeholder="Digite ou dite uma instrução para o KoboldCpp local..."
                    aria-label="Mensagem para o agente local"
                    @bind="_draftPrompt" />
             <button type="submit" class="bh-btn bh-btn-primary" disabled="@_isSending">
@@ -83,21 +171,106 @@
     private string _draftPrompt = string.Empty;
     private bool _isSending;
     private int _sessionCounter;
+    private Guid? _speakingMessageId;
     private readonly List<ChatSession> _sessions = [];
     private ChatSession _activeSession = null!;
 
     private bool IsConnected =>
         Engine.RunState == EngineRunState.Running || Engine.RunState == EngineRunState.ExternalServer;
 
+    private bool ShowVoiceMiniBar =>
+        Whisper.IsRecording || Whisper.IsTranscribing || Kokoro.IsSpeaking || Kokoro.IsSynthesizing || Kokoro.HasReplayableAudio;
+
+    private string VoiceBarDotColor =>
+        Whisper.IsRecording ? "#f43f5e" :
+        Whisper.IsTranscribing ? "#8b5cf6" :
+        Kokoro.IsSynthesizing ? "#06b6d4" :
+        Kokoro.IsSpeaking ? "#10b981" : "#f59e0b";
+
+    private string VoiceBarLabel =>
+        Whisper.IsRecording ? "Whisper ouvindo... clique em Parar Ditado para finalizar sem cancelar" :
+        Whisper.IsTranscribing ? "Whisper transcrevendo áudio na GPU..." :
+        !string.IsNullOrWhiteSpace(Kokoro.ActiveProgressLabel) ? Kokoro.ActiveProgressLabel : "Áudio pronto para ouvir novamente";
+
     protected override async Task OnInitializedAsync()
     {
         Engine.OnStateChanged += HandleStateChanged;
+        Whisper.OnStateChanged += HandleStateChanged;
+        Kokoro.OnStateChanged += HandleStateChanged;
+        Hotkeys.OnChatDictationReceived += HandleGlobalChatDictation;
+
         CreateNewSession();
         await Engine.ProbeServerAsync();
 
         if (_activeSession.Messages.Count == 1 && !_activeSession.HasUserMessage)
         {
             _activeSession.Messages[0] = CreateWelcomeMessage();
+        }
+    }
+
+    private void SaveAutoRead()
+    {
+        VoiceConfig.Save();
+    }
+
+    private async Task ToggleDictationAsync()
+    {
+        if (!Whisper.IsRecording)
+        {
+            var started = Whisper.StartRecording("Chat");
+            if (!started && !string.IsNullOrEmpty(Whisper.LastError))
+            {
+                await OnNotify.InvokeAsync(Whisper.LastError);
+            }
+            return;
+        }
+
+        var (ok, text, err) = await Whisper.StopRecordingAndTranscribeAsync();
+        if (!ok)
+        {
+            if (!string.IsNullOrEmpty(err))
+            {
+                await OnNotify.InvokeAsync(err);
+            }
+            return;
+        }
+
+        await ApplyDictatedTextAsync(text);
+    }
+
+    private void HandleGlobalChatDictation(string text)
+    {
+        _ = InvokeAsync(() => ApplyDictatedTextAsync(text));
+    }
+
+    private async Task ApplyDictatedTextAsync(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return;
+
+        _draftPrompt = string.IsNullOrWhiteSpace(_draftPrompt)
+            ? text.Trim()
+            : $"{_draftPrompt.TrimEnd()} {text.Trim()}";
+        StateHasChanged();
+
+        if (VoiceConfig.Settings.AutoSendChatOnDictation && !_isSending)
+        {
+            await HandleSendAsync();
+        }
+    }
+
+    private async Task ToggleSpeakMessageAsync(ChatMessageItem msg)
+    {
+        if (_speakingMessageId == msg.Id && (Kokoro.IsSpeaking || Kokoro.IsSynthesizing))
+        {
+            Kokoro.StopSpeaking();
+            return;
+        }
+
+        _speakingMessageId = msg.Id;
+        var (ok, err) = await Kokoro.SpeakAsync(msg.Text, "Chat");
+        if (!ok && !string.IsNullOrEmpty(err))
+        {
+            await OnNotify.InvokeAsync(err);
         }
     }
 
@@ -194,6 +367,11 @@
             {
                 await OnNotify.InvokeAsync("Erro na resposta da API do KoboldCpp.");
             }
+            else if (VoiceConfig.Settings.KokoroAutoReadChat && !string.IsNullOrWhiteSpace(reply))
+            {
+                _speakingMessageId = assistantMsg.Id;
+                _ = Kokoro.SpeakAsync(reply, "Chat");
+            }
         }
         finally
         {
@@ -207,6 +385,9 @@
     public void Dispose()
     {
         Engine.OnStateChanged -= HandleStateChanged;
+        Whisper.OnStateChanged -= HandleStateChanged;
+        Kokoro.OnStateChanged -= HandleStateChanged;
+        Hotkeys.OnChatDictationReceived -= HandleGlobalChatDictation;
     }
 
     private sealed class ChatSession(Guid id, string title)
@@ -219,6 +400,7 @@
 
     private sealed class ChatMessageItem(bool isUser, string text, string? codeSample)
     {
+        public Guid Id { get; } = Guid.NewGuid();
         public bool IsUser { get; } = isUser;
         public string Text { get; set; } = text;
         public string? CodeSample { get; } = codeSample;

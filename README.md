@@ -40,8 +40,9 @@ A aba **Konfig** organiza todos os parâmetros oficiais do KoboldCpp em **6 pág
 
 ```text
 Projeto_BlackHole/
+├── arquiteturaimagens/          # Diagramas visuais evolutivos da arquitetura do projeto (.png)
 ├── Engine/                      # Coloque aqui koboldcpp.exe ou koboldcpp_oldpc.exe (ignorado pelo Git)
-├── Models/                      # Coloque aqui os modelos .gguf / .bin (ignorado pelo Git)
+├── Models/                      # Coloque aqui os modelos .gguf / .bin / .onnx (ignorado pelo Git)
 ├── Config/                      # Perfil local persistido automaticamente (kobold-settings.json)
 ├── src/
 │   └── BlackHole.App/
@@ -66,13 +67,19 @@ Projeto_BlackHole/
 - [ ] Arquivo local de memória contextual atualizado a cada turno (continuidade além do limite da janela de contexto)
 - [ ] Primeira missão autônoma do agente: criar, editar e mover arquivos locais
 
+### Fase 1.5: Módulo de Voz Desacoplado — Whisper & Kokoro (Implementado ✅)
+- [x] **4ª Pílula `[V] Voz` & Serviços Singleton Independentes:** `WhisperService` (`.bin` Vulkan/CPU/NoAvx: `Small` em Standby + `Large-v3-Turbo` em Efêmero), `KokoroService` (`FP32` `.onnx` DirectML via `KokoroSharp.DirectML` com `SessionOptions` cirúrgico + reprodução controlada via `NAudio`), `GlobalHotkeyService` (Win32 preservando `Clipboard`), `VramGuardService` (sensor DXGI real + RAM + coordenação `RouterMode`) e `VoiceHistoryLogger` (2 arquivos *append-only* separados em `Logs/`)
+- [x] **Voz Global no Windows & no Chat:** Ditado global colando no cursor ativo, leitura global de textos selecionados, *Push-to-Talk* e botão *Escutar* com mini-barra de parada (sem descartar o texto), ícone na Bandeja do Sistema (`SystemTrayService`) e mini-pílula flutuante `Topmost` sem roubar foco (`FloatingVoicePillWindow`)
+- [ ] **Evolução do Indicador Flutuante (Futuro):** Sistema customizável de **Mascotes Animados via Sprite Sheets** (*Ouvindo*, *Transcrevendo*, *Falando* e movimentação na tela)
+
 ### Fase 2: Banco de Dados e Memória (Pendente ⏳)
 - [ ] Persistência local em SQLite (arquivo único, sem servidor externo)
 - [ ] Memória de fatos e busca semântica vetorial
 
-### Fase 3: Framework de Agentes e Autonomia (Pendente ⏳)
+### Fase 3: Framework de Agentes, Visão (VLMs) e Autonomia (Pendente ⏳)
 - [ ] Loop de decisão autônoma e execução supervisionada de ferramentas no Windows
-- [ ] Integração de voz local (*in-process*, sem portas extras)
+- [ ] Troca dinâmica para VLMs locais (leitura de imagem via `RouterMode` + `MMAP` + `VramGuardService`)
+- [ ] Sistema customizável de **Mascotes Flutuantes por Sprite Sheets** para feedback visual de estados de voz e agente
 
 ---
 

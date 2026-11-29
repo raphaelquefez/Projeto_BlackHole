@@ -30,6 +30,7 @@ Models/*
 Config/*.json
 *.gguf
 *.ggml
+*.onnx
 *.safetensors
 koboldcpp*.exe
 *.kcpps

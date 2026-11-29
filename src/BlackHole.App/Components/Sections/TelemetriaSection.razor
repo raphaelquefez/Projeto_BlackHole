@@ -1,5 +1,9 @@
+@using System.Globalization
 @implements IDisposable
 @inject KoboldEngineService Engine
+@inject VramGuardService VramGuard
+@inject WhisperService Whisper
+@inject KokoroService Kokoro
 
 <section class="glass-card shimmer-track bh-panel-wide" aria-labelledby="heading-telemetria">
     <div class="bh-panel-header">
@@ -19,20 +23,26 @@
                         <span class="bh-status-dot" style="width: 0.4rem; height: 0.4rem; background-color: @(IsActive ? "#10b981" : "#a8a29e");" aria-hidden="true"></span>
                         @(IsActive ? $"ONLINE {(Engine.DetectedVersion is not null ? $"v{Engine.DetectedVersion}" : "")}" : "STANDBY / LOCAL")
                     </span>
+                    <span class="bh-tag bh-tag-cyan">
+                        Auto 20s • @_hw.CapturedAt.ToString("HH:mm:ss")
+                    </span>
                 </div>
                 <p class="bh-subtitle-mono">
                     <span>Engine: KoboldCpp</span>
                     <span class="bh-sep">•</span>
                     <span>Contexto: @(Engine.TrueMaxContextRemote ?? Engine.Settings.Cli.ContextSize) tokens</span>
                     <span class="bh-sep">•</span>
-                    <span>@(Engine.Settings.Cli.ContextShifting ? "ContextShift ON" : "ContextShift OFF")</span>
+                    <span>@(_hw.Available ? $"{_hw.AdapterName} ({_hw.TelemetrySource})" : "GPU sem sensor")</span>
                 </p>
             </div>
         </div>
 
         <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
             <button type="button" class="bh-btn bh-btn-secondary" @onclick="RefreshAsync">
-                ↻ Atualizar Sensores
+                Atualizar Sensores
+            </button>
+            <button type="button" class="bh-btn bh-btn-secondary" @onclick="() => OnNavigate.InvokeAsync(StudioView.Voz)">
+                Estúdio de Voz [V]
             </button>
             <button type="button" class="bh-btn bh-btn-secondary" @onclick="() => OnNavigate.InvokeAsync(StudioView.Konfig)">
                 Ajustar Konfig [K]
@@ -43,6 +53,62 @@
         </div>
     </div>
 
+    <!-- Hardware em Tempo Real (VRAM Exata + RAM Exata + Voz — Auto 20s) -->
+    <div class="bh-hw-telemetry-grid">
+        <div class="glass-subcard bh-metric-card">
+            <div class="bh-metric-top">
+                <span class="bh-metric-label">VRAM UTILIZADA (@_hw.TelemetrySource)</span>
+                <span class="bh-tag bh-tag-emerald">@(_hw.Available ? $"{VramUsagePct:0}%" : "--")</span>
+            </div>
+            <div class="bh-metric-value-row">
+                <span class="bh-metric-value">@(_hw.Available ? $"{_hw.CurrentUsageMb / 1024.0:F2}" : "--")</span>
+                <span class="bh-metric-unit">/ @(_hw.Available ? $"{_hw.DedicatedTotalMb / 1024.0:F2} GB" : "-- GB")</span>
+            </div>
+            <div class="bh-bar-track" style="margin: 0.25rem 0;">
+                <div class="bh-bar-fill bh-bar-fill-vram" style="width: @(VramUsagePct.ToString("0.#", CultureInfo.InvariantCulture))%;"></div>
+            </div>
+            <div style="font-family: var(--font-mono); font-size: 0.68rem; color: var(--ink-muted);">
+                @(_hw.Available ? $"{_hw.CurrentUsageMb:0} MB usados • {_hw.AvailableMb:0} MB livres (Total: {_hw.DedicatedTotalMb:0} MB)" : _hw.AdapterName)
+            </div>
+        </div>
+
+        <div class="glass-subcard bh-metric-card">
+            <div class="bh-metric-top">
+                <span class="bh-metric-label">RAM UTILIZADA DO SISTEMA</span>
+                <span class="bh-tag bh-tag-cyan">@(_hw.SystemRamTotalMb > 0 ? $"{RamUsagePct:0}%" : "--")</span>
+            </div>
+            <div class="bh-metric-value-row">
+                <span class="bh-metric-value">@(_hw.SystemRamTotalMb > 0 ? $"{_hw.SystemRamUsedMb / 1024.0:F1}" : "--")</span>
+                <span class="bh-metric-unit">/ @(_hw.SystemRamTotalMb > 0 ? $"{_hw.SystemRamTotalMb / 1024.0:F1} GB" : "-- GB")</span>
+            </div>
+            <div class="bh-bar-track" style="margin: 0.25rem 0;">
+                <div class="bh-bar-fill bh-bar-fill-ram" style="width: @(RamUsagePct.ToString("0.#", CultureInfo.InvariantCulture))%;"></div>
+            </div>
+            <div style="font-family: var(--font-mono); font-size: 0.68rem; color: var(--ink-muted);">
+                @(_hw.SystemRamTotalMb > 0 ? $"{_hw.SystemRamUsedMb:0} MB usados • {_hw.SystemRamAvailableMb:0} MB livres (Instalada: {_hw.SystemRamTotalMb:0} MB)" : "Sensor indisponível")
+            </div>
+        </div>
+
+        <div class="glass-subcard bh-metric-card">
+            <div class="bh-metric-top">
+                <span class="bh-metric-label">MÓDULOS DE VOZ (GPU/CPU)</span>
+                <span class="bh-tag bh-tag-purple">In-Process</span>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 0.35rem; margin-top: 0.25rem;">
+                <div style="font-family: var(--font-mono); font-size: 0.74rem; color: var(--ink-strong);">
+                    Whisper: <strong>@Whisper.ActiveBackendLabel</strong>
+                </div>
+                <div style="font-family: var(--font-mono); font-size: 0.74rem; color: var(--ink-strong);">
+                    Kokoro FP32: <strong>@Kokoro.ActiveBackendLabel</strong>
+                </div>
+            </div>
+            <div style="font-family: var(--font-mono); font-size: 0.66rem; color: var(--ink-muted); margin-top: auto;">
+                Sincronizado com o header de [V] Voz a cada 20s
+            </div>
+        </div>
+    </div>
+
+    <!-- Métricas do Motor LLM (KoboldCpp) -->
     <div class="bh-metrics-grid">
         <div class="glass-subcard bh-metric-card">
             <div class="bh-metric-top">
@@ -101,14 +167,14 @@
         </div>
     </div>
 
-    <div class="glass-subcard" style="padding: 1.15rem;">
-        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.5rem;">
+    <div class="glass-subcard" style="padding: 1.05rem;">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.45rem;">
             <span style="font-family: var(--font-mono); font-size: 0.72rem; font-weight: 700; text-transform: uppercase;">
                 Linha de Comando Sincronizada com a Aba Konfig
             </span>
             <span class="bh-code-inline">@Engine.GetBaseEndpointUrl()/api</span>
         </div>
-        <pre class="bh-code-block" style="margin-top: 0.4rem;">@Engine.BuildCliCommandPreview()</pre>
+        <pre class="bh-code-block" style="margin-top: 0.35rem;">@Engine.BuildCliCommandPreview()</pre>
     </div>
 </section>
 
@@ -116,8 +182,20 @@
     [Parameter]
     public EventCallback<StudioView> OnNavigate { get; set; }
 
+    private GpuVramSnapshot _hw = null!;
+
     private bool IsActive =>
         Engine.RunState == EngineRunState.Running || Engine.RunState == EngineRunState.ExternalServer;
+
+    private double VramUsagePct =>
+        _hw.Available && _hw.DedicatedTotalMb > 0
+            ? Math.Clamp((_hw.CurrentUsageMb / _hw.DedicatedTotalMb) * 100.0, 0, 100)
+            : 0;
+
+    private double RamUsagePct =>
+        _hw.SystemRamTotalMb > 0
+            ? Math.Clamp((_hw.SystemRamUsedMb / _hw.SystemRamTotalMb) * 100.0, 0, 100)
+            : 0;
 
     private string DisplayModelTitle =>
         !string.IsNullOrWhiteSpace(Engine.LoadedModelRemote)
@@ -136,13 +214,24 @@
 
     protected override async Task OnInitializedAsync()
     {
+        _hw = VramGuard.ReadSnapshot();
         Engine.OnStateChanged += HandleStateChanged;
+        VramGuard.OnSnapshotUpdated += HandleHardwareUpdated;
+        Whisper.OnStateChanged += HandleStateChanged;
+        Kokoro.OnStateChanged += HandleStateChanged;
         await Engine.ProbeServerAsync();
     }
 
     private async Task RefreshAsync()
     {
+        _hw = VramGuard.ReadSnapshot();
         await Engine.ProbeServerAsync();
+    }
+
+    private void HandleHardwareUpdated()
+    {
+        _hw = VramGuard.LastSnapshot;
+        _ = InvokeAsync(StateHasChanged);
     }
 
     private void HandleStateChanged() => _ = InvokeAsync(StateHasChanged);
@@ -150,5 +239,8 @@
     public void Dispose()
     {
         Engine.OnStateChanged -= HandleStateChanged;
+        VramGuard.OnSnapshotUpdated -= HandleHardwareUpdated;
+        Whisper.OnStateChanged -= HandleStateChanged;
+        Kokoro.OnStateChanged -= HandleStateChanged;
     }
 }

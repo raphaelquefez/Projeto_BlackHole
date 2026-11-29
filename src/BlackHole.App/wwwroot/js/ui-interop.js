@@ -102,7 +102,10 @@ window.blackHoleUi = (() => {
         if (tip) hideTooltip();
     });
 
+    let hotkeyCaptureState = null;
+
     function onKeyDown(e) {
+        if (hotkeyCaptureState) return;
         if (!dotNetHelper) return;
         if (e.ctrlKey || e.altKey || e.metaKey) return;
 
@@ -124,6 +127,9 @@ window.blackHoleUi = (() => {
         } else if (key === 'c') {
             e.preventDefault();
             dotNetHelper.invokeMethodAsync('OnShortcutKey', 'Chat');
+        } else if (key === 'v') {
+            e.preventDefault();
+            dotNetHelper.invokeMethodAsync('OnShortcutKey', 'Voz');
         } else if (key === 't') {
             e.preventDefault();
             dotNetHelper.invokeMethodAsync('OnShortcutKey', 'Telemetria');
@@ -388,6 +394,46 @@ window.blackHoleUi = (() => {
                 return true;
             }
             return false;
+        },
+
+        startHotkeyCapture(helper, targetName) {
+            this.stopHotkeyCapture();
+
+            const handler = (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+
+                if (e.key === 'Escape') {
+                    this.stopHotkeyCapture();
+                    helper.invokeMethodAsync('OnHotkeyCaptureCancelled');
+                    return;
+                }
+
+                // Ignora teclas puramente modificadoras
+                if (['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) {
+                    return;
+                }
+
+                const vk = e.keyCode || 0;
+                if (!vk) return;
+
+                let label = e.key;
+                if (label === ' ') label = 'Space';
+                else if (label.length === 1) label = label.toUpperCase();
+
+                this.stopHotkeyCapture();
+                helper.invokeMethodAsync('OnHotkeyCaptured', targetName, !!e.ctrlKey, !!e.altKey, !!e.shiftKey, vk, label);
+            };
+
+            hotkeyCaptureState = { handler };
+            window.addEventListener('keydown', handler, true);
+        },
+
+        stopHotkeyCapture() {
+            if (hotkeyCaptureState) {
+                window.removeEventListener('keydown', hotkeyCaptureState.handler, true);
+                hotkeyCaptureState = null;
+            }
         }
     };
 })();

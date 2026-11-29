@@ -11,7 +11,7 @@
         <div class="bh-dot-grid"></div>
     </div>
 
-    <!-- As Três Pílulas Ocultas ao Topo (Exibidas no Hover: Konfig, Chat, Telemetria) -->
+    <!-- As Quatro Pílulas Ocultas ao Topo (Exibidas no Hover: Konfig, Chat, Voz, Telemetria) -->
     <div class="bh-nav-wrapper">
         <nav class="bh-nav-shell" aria-label="Navegação Principal">
             <div class="bh-nav-aura galaxy-border-glow" aria-hidden="true"></div>
@@ -46,7 +46,21 @@
                     <span class="pill-dot" aria-hidden="true"></span>
                 </button>
 
-                <!-- Pílula 3: Telemetria -->
+                <!-- Pílula 3: Voz (Whisper + Kokoro Desacoplados) -->
+                <button type="button"
+                        id="pill-voz"
+                        aria-pressed="@(_currentView == StudioView.Voz ? "true" : "false")"
+                        class="glass-pill-canonical @(_currentView == StudioView.Voz ? "pill-active" : "")"
+                        @onclick="() => SelectViewAsync(StudioView.Voz)">
+                    <span class="shimmer-reflection" aria-hidden="true"></span>
+                    <svg class="pill-icon icon-emerald" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z" />
+                    </svg>
+                    <span>Voz</span>
+                    <span class="pill-dot" aria-hidden="true"></span>
+                </button>
+
+                <!-- Pílula 4: Telemetria -->
                 <button type="button"
                         id="pill-telemetria"
                         aria-pressed="@(_currentView == StudioView.Telemetria ? "true" : "false")"
@@ -96,6 +110,10 @@
 
             case StudioView.Chat:
                 <ChatSection OnNavigate="SelectViewAsync" OnNotify="ShowToastAsync" />
+                break;
+
+            case StudioView.Voz:
+                <VoiceSection OnNavigate="SelectViewAsync" OnNotify="ShowToastAsync" />
                 break;
 
             case StudioView.Telemetria:
@@ -162,6 +180,7 @@
         {
             StudioView.Konfig => "pill-konfig",
             StudioView.Chat => "pill-chat",
+            StudioView.Voz => "pill-voz",
             StudioView.Telemetria => "pill-telemetria",
             _ => null
         };
@@ -170,6 +189,7 @@
         {
             StudioView.Konfig => "heading-konfig",
             StudioView.Chat => "heading-chat",
+            StudioView.Voz => "heading-voz",
             StudioView.Telemetria => "heading-telemetria",
             _ => "heading-entry"
         };

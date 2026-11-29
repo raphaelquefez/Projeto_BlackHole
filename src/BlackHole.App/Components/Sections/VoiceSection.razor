@@ -1,0 +1,1001 @@
+@using System.Diagnostics
+@using System.Globalization
+@using System.IO
+@implements IAsyncDisposable
+@inject VoiceConfigService VoiceConfig
+@inject WhisperService Whisper
+@inject KokoroService Kokoro
+@inject VramGuardService VramGuard
+@inject GlobalHotkeyService Hotkeys
+@inject VoiceHistoryLogger HistoryLogger
+@inject NativeDialogService Dialogs
+@inject IJSRuntime JS
+
+<section class="glass-card bh-panel-wide bh-voice-panel" aria-labelledby="heading-voz">
+    <h2 id="heading-voz" tabindex="-1" class="visually-hidden bh-heading-focus">Estúdio de Voz</h2>
+
+    <!-- Cabeçalho Compacto + Telemetria Real de VRAM/RAM (Auto 20s ligado à Telemetria) -->
+    <div class="bh-voice-header">
+        <div class="bh-voice-status-group">
+            <button type="button"
+                    class="bh-vram-pill bh-vram-pill-btn"
+                    title="@($"{_vram.AdapterName} ({_vram.TelemetrySource}) • Livre: {_vram.AvailableMb:0} MB • Clique para abrir Telemetria [T]")"
+                    @onclick="() => OnNavigate.InvokeAsync(StudioView.Telemetria)">
+                <span class="bh-status-dot" style="background-color: @(_vram.Available ? "#10b981" : "#f59e0b");"></span>
+                <span>
+                    @(_vram.Available
+                        ? $"{_vram.AdapterName} • VRAM: {_vram.CurrentUsageMb:0} / {_vram.DedicatedTotalMb:0} MB ({_vram.CurrentUsageMb / 1024.0:F2} / {_vram.DedicatedTotalMb / 1024.0:F2} GB)"
+                        : _vram.AdapterName)
+                </span>
+            </button>
+            @if (_vram.SystemRamTotalMb > 0)
+            {
+                <button type="button"
+                        class="bh-tag bh-tag-cyan bh-vram-pill-btn"
+                        title="@($"RAM Livre: {_vram.SystemRamAvailableMb / 1024.0:F2} GB • Atualização automática a cada {VramGuardService.AutoRefreshIntervalSeconds}s • Clique para abrir Telemetria [T]")"
+                        @onclick="() => OnNavigate.InvokeAsync(StudioView.Telemetria)">
+                    RAM: @($"{_vram.SystemRamUsedMb / 1024.0:F1} / {_vram.SystemRamTotalMb / 1024.0:F1} GB")
+                </button>
+            }
+            <span class="bh-tag bh-tag-stone" title="Atualização automática sincronizada com a aba Telemetria a cada 20 segundos">
+                Auto 20s • @_vram.CapturedAt.ToString("HH:mm:ss")
+            </span>
+            <span class="bh-tag @(Whisper.IsModelLoaded ? "bh-tag-emerald" : "bh-tag-stone")">
+                Whisper: @Whisper.ActiveBackendLabel
+            </span>
+            <span class="bh-tag @(Kokoro.IsModelLoaded ? "bh-tag-purple" : "bh-tag-stone")">
+                Kokoro: @Kokoro.ActiveBackendLabel
+            </span>
+        </div>
+
+        <div class="bh-voice-actions">
+            <button type="button" class="bh-btn bh-btn-secondary bh-btn-sm" @onclick="RefreshAll">
+                Atualizar Sensores
+            </button>
+            <button type="button" class="bh-btn bh-btn-primary bh-btn-sm" @onclick="SaveSettingsAsync">
+                Salvar Perfil de Voz
+            </button>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(Hotkeys.LastHotkeyError))
+    {
+        <div class="bh-alert bh-alert-warn bh-voice-banner">@Hotkeys.LastHotkeyError</div>
+    }
+
+    <!-- Grade 3 Colunas (Whisper | Kokoro FP32 + Mixer + Player | Global, VRAM Guard & Logs) -->
+    <div class="bh-modules-3col bh-voice-grid bh-scroll">
+
+        <!-- =========================================================
+             COLUNA 1: WHISPER (STT .bin DESACOPLADO — PERFIL CONTEXTUAL)
+             ========================================================= -->
+        <fieldset class="bh-fieldset bh-voice-col">
+            <legend class="bh-legend">Whisper — Transcrição (STT Vulkan)</legend>
+
+            <div class="bh-field">
+                <label class="bh-label" for="sel-whisper-profile">
+                    <span>Perfil Ativo</span>
+                    @Help("Exibe abaixo somente as opções do perfil selecionado. Small é mais leve; Large-v3-Turbo tem precisão máxima em português.")
+                </label>
+                <select id="sel-whisper-profile" class="bh-select"
+                        @bind="Settings.ActiveWhisperProfile"
+                        @bind:after="OnWhisperProfileOrModeChangedAsync">
+                    <option value="@WhisperProfileKind.SmallFast">Small — Rápido (Default)</option>
+                    <option value="@WhisperProfileKind.LargeV3Turbo">Large-v3-Turbo — Precisão Máxima</option>
+                </select>
+            </div>
+
+            @if (Settings.ActiveWhisperProfile == WhisperProfileKind.SmallFast)
+            {
+                <div class="bh-voice-subcard">
+                    <div class="bh-voice-subhead">
+                        <span>Configuração: Perfil Small (.bin)</span>
+                        <select class="bh-select bh-select-mini"
+                                aria-label="Estado de memória do Whisper Small"
+                                @bind="Settings.WhisperSmallMode"
+                                @bind:after="OnWhisperProfileOrModeChangedAsync">
+                            <option value="@VoiceMemoryMode.Standby">Standby (VRAM)</option>
+                            <option value="@VoiceMemoryMode.Ephemeral">Efêmero (Unload)</option>
+                        </select>
+                    </div>
+                    <div class="bh-input-row">
+                        <input type="text" class="bh-input" list="whisper-models-list" @bind="Settings.WhisperSmallModelPath" placeholder="Models\ggml-small.bin" />
+                        <button type="button" class="bh-btn bh-btn-secondary bh-btn-sm" @onclick="() => PickWhisperModelAsync(WhisperProfileKind.SmallFast)">Arquivo</button>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="bh-voice-subcard">
+                    <div class="bh-voice-subhead">
+                        <span>Configuração: Large-v3-Turbo (.bin)</span>
+                        <select class="bh-select bh-select-mini"
+                                aria-label="Estado de memória do Whisper Large-v3-Turbo"
+                                @bind="Settings.WhisperLargeTurboMode"
+                                @bind:after="OnWhisperProfileOrModeChangedAsync">
+                            <option value="@VoiceMemoryMode.Ephemeral">Efêmero (Unload)</option>
+                            <option value="@VoiceMemoryMode.Standby">Standby (VRAM)</option>
+                        </select>
+                    </div>
+                    <div class="bh-input-row">
+                        <input type="text" class="bh-input" list="whisper-models-list" @bind="Settings.WhisperLargeTurboModelPath" placeholder="Models\ggml-large-v3-turbo-q5_0.bin" />
+                        <button type="button" class="bh-btn bh-btn-secondary bh-btn-sm" @onclick="() => PickWhisperModelAsync(WhisperProfileKind.LargeV3Turbo)">Arquivo</button>
+                    </div>
+                </div>
+            }
+
+            <datalist id="whisper-models-list">
+                @foreach (var m in _whisperModels)
+                {
+                    <option value="@m" />
+                }
+            </datalist>
+
+            <div class="bh-form-grid">
+                <div class="bh-field">
+                    <label class="bh-label" for="sel-whisper-dev">
+                        <span>Processamento</span>
+                        @Help("Vulkan acelera tanto AMD (RX 6600) quanto NVIDIA (GTX 1060), com patch automático No-AVX para CPUs sem AVX2.")
+                    </label>
+                    <select id="sel-whisper-dev" class="bh-select" @bind="Settings.WhisperComputeDevice" @bind:after="SaveQuietly">
+                        <option value="@VoiceComputeDevice.AutoGpu">GPU (Vulkan / Auto)</option>
+                        <option value="@VoiceComputeDevice.CpuOnly">Somente CPU</option>
+                    </select>
+                </div>
+
+                <div class="bh-field">
+                    <label class="bh-label" for="sel-whisper-lang">
+                        <span>Idioma</span>
+                        @Help("Fixar em 'pt' melhora velocidade e precisão em português brasileiro.")
+                    </label>
+                    <select id="sel-whisper-lang" class="bh-select" @bind="Settings.WhisperLanguage" @bind:after="SaveQuietly">
+                        <option value="pt">Português (pt)</option>
+                        <option value="en">Inglês (en)</option>
+                        <option value="es">Espanhol (es)</option>
+                        <option value="auto">Auto-detectar</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="bh-field">
+                <label class="bh-label" for="sel-mic">
+                    <span>Microfone de Entrada (NAudio 16 kHz)</span>
+                </label>
+                <select id="sel-mic" class="bh-select" @bind="Settings.InputDeviceNumber" @bind:after="SaveQuietly">
+                    @foreach (var dev in _inputDevices)
+                    {
+                        <option value="@dev.DeviceNumber">@dev.Name</option>
+                    }
+                </select>
+            </div>
+
+            <div class="bh-toggle-card">
+                <label class="bh-label" for="sw-whisper-fa">
+                    <span>Flash Attention (Whisper)</span>
+                    @Help("Atua internamente nos kernels ggml do próprio whisper.cpp (desacoplado do KoboldCpp), economizando VRAM e acelerando a transcrição.")
+                </label>
+                <input id="sw-whisper-fa" type="checkbox" role="switch" class="bh-switch"
+                       @bind="Settings.WhisperFlashAttention" @bind:after="SaveQuietly" />
+            </div>
+
+            <div class="bh-toggle-card">
+                <label class="bh-label" for="sw-voice-autosend">
+                    <span>Enviar automaticamente ao ditar no Chat</span>
+                    @Help("Quando ativo, terminar um ditado dentro do Chat envia a mensagem imediatamente para a LLM.")
+                </label>
+                <input id="sw-voice-autosend" type="checkbox" role="switch" class="bh-switch"
+                       @bind="Settings.AutoSendChatOnDictation" @bind:after="SaveQuietly" />
+            </div>
+
+            <div class="bh-voice-btn-row">
+                <button type="button"
+                        class="bh-btn bh-btn-secondary bh-btn-sm"
+                        disabled="@(_busyWhisper || IsActiveWhisperEphemeral)"
+                        title="@(IsActiveWhisperEphemeral ? "Desabilitado no modo Efêmero: o perfil carrega e libera a VRAM automaticamente ao transcrever." : "Pré-carrega o perfil ativo na VRAM em modo Standby")"
+                        @onclick="PreloadWhisperAsync">
+                    Carregar VRAM
+                </button>
+                <button type="button" class="bh-btn bh-btn-secondary bh-btn-sm" disabled="@(!Whisper.IsModelLoaded || _busyWhisper)" @onclick="UnloadWhisperAsync">
+                    Descarregar
+                </button>
+                <button type="button" class="bh-btn @(Whisper.IsRecording ? "bh-btn-danger" : "bh-btn-primary") bh-btn-sm" disabled="@Whisper.IsTranscribing" @onclick="ToggleTestDictationAsync">
+                    @(Whisper.IsRecording ? "Parar e Transcrever" : (Whisper.IsTranscribing ? "Transcrevendo..." : "Testar Ditado"))
+                </button>
+            </div>
+
+            @if (!string.IsNullOrEmpty(Whisper.LastError))
+            {
+                <div class="bh-alert bh-alert-error bh-voice-mini-alert">@Whisper.LastError</div>
+            }
+            else if (!string.IsNullOrEmpty(Whisper.LastTranscription))
+            {
+                <div class="bh-voice-result-box">
+                    <div class="bh-voice-result-meta">Última transcrição (@($"{Whisper.LastTranscriptionElapsed.TotalSeconds:F2}s")):</div>
+                    <div>@Whisper.LastTranscription</div>
+                </div>
+            }
+        </fieldset>
+
+        <!-- =========================================================
+             COLUNA 2: KOKORO (ONNX CPU FP32 + VOICE MIXER + PLAYER WAV)
+             ========================================================= -->
+        <fieldset class="bh-fieldset bh-voice-col">
+            <legend class="bh-legend">Kokoro — Sintetizador (FP32 Auto GPU/CPU)</legend>
+
+            <div class="bh-field">
+                <label class="bh-label" for="inp-kokoro-path">
+                    <span>Modelo ONNX FP32</span>
+                    @Help("Kokoro-82M FP32: o backend detecta automaticamente NVIDIA CUDA (quando disponível com folga de VRAM) e faz fallback limpo para ONNX CPU em PCs Full AMD ou sem CUDA.")
+                </label>
+                <div class="bh-input-row">
+                    <input id="inp-kokoro-path" type="text" class="bh-input" list="kokoro-models-list" @bind="Settings.KokoroModelPath" placeholder="Models\kokoro.onnx" />
+                    <button type="button" class="bh-btn bh-btn-secondary bh-btn-sm" @onclick="PickKokoroModelAsync">Arquivo</button>
+                </div>
+            </div>
+
+            <datalist id="kokoro-models-list">
+                @foreach (var m in _kokoroModels)
+                {
+                    <option value="@m" />
+                }
+            </datalist>
+
+            @if (!File.Exists(VoiceConfig.ResolvePath(Settings.KokoroModelPath)))
+            {
+                <div class="bh-voice-download-row">
+                    <span>Arquivo FP32 não detectado em disco.</span>
+                    <button type="button" class="bh-btn bh-btn-secondary bh-btn-sm" disabled="@Kokoro.IsDownloadingModel" @onclick="DownloadKokoroFp32Async">
+                        @(Kokoro.IsDownloadingModel ? $"Baixando ({Kokoro.DownloadProgress:0}%)..." : "Baixar Kokoro FP32")
+                    </button>
+                </div>
+            }
+
+            <div class="bh-form-grid">
+                <div class="bh-field">
+                    <label class="bh-label" for="sel-kokoro-mode">
+                        <span>Estado de Memória</span>
+                        @Help("Standby mantém o Kokoro FP32 pronto na RAM. Efêmero descarrega imediatamente ao concluir a síntese.")
+                    </label>
+                    <select id="sel-kokoro-mode" class="bh-select"
+                            @bind="Settings.KokoroMemoryMode"
+                            @bind:after="OnKokoroModeChangedAsync">
+                        <option value="@VoiceMemoryMode.Standby">Standby (RAM)</option>
+                        <option value="@VoiceMemoryMode.Ephemeral">Efêmero (Unload)</option>
+                    </select>
+                </div>
+
+                <div class="bh-field">
+                    <label class="bh-label" for="sel-kokoro-threads">
+                        <span>Threads CPU</span>
+                        @Help("Número de threads ONNX usadas na síntese (0 = automático conforme núcleos do processador).")
+                    </label>
+                    <select id="sel-kokoro-threads" class="bh-select" @bind="Settings.KokoroCpuThreads" @bind:after="SaveQuietly">
+                        <option value="0">Automático (@Math.Clamp(Environment.ProcessorCount, 2, 8)T)</option>
+                        <option value="2">2 threads</option>
+                        <option value="4">4 threads</option>
+                        <option value="6">6 threads</option>
+                        <option value="8">8 threads</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Voice Mixer (ex: pm_alex + pm_santa) -->
+            <div class="bh-voice-subcard">
+                <div class="bh-voice-subhead">
+                    <label for="sw-voice-mixer" style="cursor: pointer;">Misturar Vozes (Voice Mixer)</label>
+                    <input id="sw-voice-mixer" type="checkbox" role="switch" class="bh-switch"
+                           @bind="Settings.KokoroVoiceMixEnabled" @bind:after="SaveQuietly" />
+                </div>
+
+                @if (!Settings.KokoroVoiceMixEnabled)
+                {
+                    <div class="bh-field">
+                        <label class="bh-label" for="sel-kokoro-voice"><span>Voz Principal</span></label>
+                        <select id="sel-kokoro-voice" class="bh-select" @bind="Settings.KokoroVoiceName" @bind:after="SaveQuietly">
+                            @foreach (var v in _voices)
+                            {
+                                <option value="@v">@FormatVoiceLabel(v)</option>
+                            }
+                        </select>
+                    </div>
+                }
+                else
+                {
+                    <div class="bh-form-grid">
+                        <div class="bh-field">
+                            <label class="bh-label" for="sel-mix-a"><span>Voz A (@MixPercentA%)</span></label>
+                            <select id="sel-mix-a" class="bh-select" @bind="Settings.KokoroVoiceMixA" @bind:after="SaveQuietly">
+                                @foreach (var v in _voices)
+                                {
+                                    <option value="@v">@FormatVoiceLabel(v)</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="bh-field">
+                            <label class="bh-label" for="sel-mix-b"><span>Voz B (@(100 - MixPercentA)%)</span></label>
+                            <select id="sel-mix-b" class="bh-select" @bind="Settings.KokoroVoiceMixB" @bind:after="SaveQuietly">
+                                @foreach (var v in _voices)
+                                {
+                                    <option value="@v">@FormatVoiceLabel(v)</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="bh-field">
+                        <label class="bh-label" for="rng-mix-ratio">
+                            <span>Equilíbrio: @Settings.KokoroVoiceMixA (@MixPercentA%) + @Settings.KokoroVoiceMixB (@(100 - MixPercentA)%)</span>
+                        </label>
+                        <input id="rng-mix-ratio" type="range" class="bh-range" min="0.05" max="0.95" step="0.05"
+                               @bind="Settings.KokoroVoiceMixRatioA" @bind:culture="CultureInfo.InvariantCulture" @bind:event="onchange"
+                               @bind:after="SaveQuietly" />
+                    </div>
+
+                    <div class="bh-input-row">
+                        <input type="text" class="bh-input" @bind="_customMixName" placeholder="pm_sabio_br" aria-label="Nome da voz personalizada" />
+                        <button type="button" class="bh-btn bh-btn-secondary bh-btn-sm" @onclick="SaveMixedVoiceAsync">
+                            Salvar Voz (.npy)
+                        </button>
+                    </div>
+                }
+            </div>
+
+            <div class="bh-form-grid">
+                <div class="bh-field">
+                    <label class="bh-label" for="sel-speaker"><span>Saída de Som (NAudio)</span></label>
+                    <select id="sel-speaker" class="bh-select" @bind="Settings.OutputDeviceNumber" @bind:after="SaveQuietly">
+                        @foreach (var dev in _outputDevices)
+                        {
+                            <option value="@dev.DeviceNumber">@dev.Name</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="bh-field">
+                    <label class="bh-label" for="rng-vol">
+                        <span>Volume (@((int)Math.Round(Settings.OutputVolume * 100))%)</span>
+                    </label>
+                    <input id="rng-vol" type="range" class="bh-range" min="0.05" max="1.0" step="0.05"
+                           @bind="Settings.OutputVolume" @bind:culture="CultureInfo.InvariantCulture" @bind:event="onchange"
+                           @bind:after="OnVolumeChanged" />
+                </div>
+            </div>
+
+            <div class="bh-form-grid">
+                <div class="bh-field">
+                    <label class="bh-label" for="sel-kokoro-playback">
+                        <span>Modo de Reprodução</span>
+                        @Help("Streaming + Pré-Buffer começa a falar após acumular N trechos na fila. Fala Contínua gera tudo primeiro para zero pausas entre frases.")
+                    </label>
+                    <select id="sel-kokoro-playback" class="bh-select" @bind="Settings.KokoroPlaybackMode" @bind:after="SaveQuietly">
+                        <option value="@KokoroPlaybackMode.StreamingPreBuffer">Streaming + Pré-Buffer</option>
+                        <option value="@KokoroPlaybackMode.ContinuousFullBuffer">Fala Contínua (Gerar Tudo)</option>
+                    </select>
+                </div>
+
+                @if (Settings.KokoroPlaybackMode == KokoroPlaybackMode.StreamingPreBuffer)
+                {
+                    <div class="bh-field">
+                        <label class="bh-label" for="rng-prebuffer">
+                            <span>Pré-Buffer (@Settings.KokoroPreBufferChunks trecho(s))</span>
+                            @Help("Quantidade de trechos sintetizados antes de iniciar o Play. Usar 2 ou 3 evita pausas de buffer em CPUs mais antigas.")
+                        </label>
+                        <input id="rng-prebuffer" type="range" class="bh-range" min="1" max="4" step="1"
+                               @bind="Settings.KokoroPreBufferChunks" @bind:culture="CultureInfo.InvariantCulture" @bind:event="onchange"
+                               @bind:after="SaveQuietly" />
+                    </div>
+                }
+                else
+                {
+                    <div class="bh-field">
+                        <label class="bh-label" for="rng-chunk">
+                            <span>Bloco máx. (@Settings.KokoroMaxSegmentChars chars)</span>
+                            @Help("Fatia textos longos em frases curtas com filtro anti-pop e remoção de DC offset.")
+                        </label>
+                        <input id="rng-chunk" type="range" class="bh-range" min="60" max="400" step="10"
+                               @bind="Settings.KokoroMaxSegmentChars" @bind:culture="CultureInfo.InvariantCulture" @bind:event="onchange"
+                               @bind:after="SaveQuietly" />
+                    </div>
+                }
+            </div>
+
+            <div class="bh-form-grid">
+                <div class="bh-field">
+                    <label class="bh-label" for="rng-speed">
+                        <span>Velocidade (@($"{Settings.KokoroSpeed:0.00}x"))</span>
+                    </label>
+                    <input id="rng-speed" type="range" class="bh-range" min="0.5" max="2.0" step="0.05"
+                           @bind="Settings.KokoroSpeed" @bind:culture="CultureInfo.InvariantCulture" @bind:event="onchange"
+                           @bind:after="SaveQuietly" />
+                </div>
+
+                @if (Settings.KokoroPlaybackMode == KokoroPlaybackMode.StreamingPreBuffer)
+                {
+                    <div class="bh-field">
+                        <label class="bh-label" for="rng-chunk">
+                            <span>Bloco máx. (@Settings.KokoroMaxSegmentChars chars)</span>
+                            @Help("Fatia textos longos em frases curtas para iniciar a fala rápido com filtro anti-pop e remoção de DC offset.")
+                        </label>
+                        <input id="rng-chunk" type="range" class="bh-range" min="60" max="400" step="10"
+                               @bind="Settings.KokoroMaxSegmentChars" @bind:culture="CultureInfo.InvariantCulture" @bind:event="onchange"
+                               @bind:after="SaveQuietly" />
+                    </div>
+                }
+            </div>
+
+            <!-- Toggles Positivos ONNX (Ligados por padrão = proteção ativa) -->
+            <div class="bh-toggle-card">
+                <label class="bh-label" for="sw-kokoro-mempattern">
+                    <span>Liberação Estrita de Memória ONNX</span>
+                    @Help("Quando LIGADO (recomendado), configura EnableMemoryPattern = false para impedir retenção residual de memória após descarregar a sessão.")
+                </label>
+                <input id="sw-kokoro-mempattern" type="checkbox" role="switch" class="bh-switch"
+                       @bind="Settings.KokoroDisableMemoryPattern" @bind:after="SaveQuietly" />
+            </div>
+
+            <div class="bh-toggle-card">
+                <label class="bh-label" for="sw-kokoro-cpuarena">
+                    <span>Liberação Imediata de Arena CPU</span>
+                    @Help("Quando LIGADO (recomendado), configura EnableCpuMemArena = false para devolver blocos de RAM imediatamente ao sistema no modo Efêmero.")
+                </label>
+                <input id="sw-kokoro-cpuarena" type="checkbox" role="switch" class="bh-switch"
+                       @bind="Settings.KokoroDisableCpuMemArena" @bind:after="SaveQuietly" />
+            </div>
+
+            <div class="bh-voice-btn-row">
+                <button type="button"
+                        class="bh-btn bh-btn-secondary bh-btn-sm"
+                        disabled="@(_busyKokoro || IsKokoroEphemeral)"
+                        title="@(IsKokoroEphemeral ? "Desabilitado no modo Efêmero: o Kokoro carrega e libera a memória automaticamente sob demanda." : "Pré-carrega o Kokoro FP32 em Standby (CUDA automático se disponível, senão CPU)")"
+                        @onclick="PreloadKokoroAsync">
+                    Carregar Modelo
+                </button>
+                <button type="button" class="bh-btn bh-btn-secondary bh-btn-sm" disabled="@(!Kokoro.IsModelLoaded || _busyKokoro)" @onclick="UnloadKokoroAsync">
+                    Descarregar
+                </button>
+            </div>
+
+            <!-- Teste + Player de Áudio + Exportar .WAV -->
+            <div class="bh-field">
+                <textarea class="bh-textarea bh-voice-test-input" rows="2" @bind="_ttsTestText" placeholder="Digite um texto em português para sintetizar e ouvir..."></textarea>
+                <div class="bh-voice-btn-row">
+                    <button type="button" class="bh-btn bh-btn-primary bh-btn-sm" disabled="@Kokoro.IsSynthesizing" @onclick="TestKokoroSpeakAsync">
+                        @(Kokoro.IsSynthesizing ? "Sintetizando..." : "Sintetizar e Ouvir")
+                    </button>
+                    @if (Kokoro.IsSpeaking || Kokoro.IsSynthesizing)
+                    {
+                        <button type="button" class="bh-btn bh-btn-danger bh-btn-sm" @onclick="() => Kokoro.StopSpeaking()">
+                            Parar
+                        </button>
+                    }
+                </div>
+            </div>
+
+            @if (Kokoro.HasExportableWav || Kokoro.IsSynthesizing)
+            {
+                <div class="bh-audio-player">
+                    <div class="bh-audio-player-top">
+                        <div class="bh-audio-player-btns">
+                            <button type="button" class="bh-btn bh-btn-secondary bh-btn-sm"
+                                    disabled="@(!Kokoro.HasExportableWav)"
+                                    @onclick="() => Kokoro.PauseOrResume()">
+                                @(Kokoro.IsSpeaking && !Kokoro.IsPaused ? "Pausar" : "Play")
+                            </button>
+                            <button type="button" class="bh-btn bh-btn-secondary bh-btn-sm"
+                                    disabled="@(!Kokoro.IsSpeaking && !Kokoro.IsSynthesizing)"
+                                    @onclick="() => Kokoro.StopSpeaking()">
+                                Parar
+                            </button>
+                        </div>
+                        <span class="bh-audio-time">
+                            @KokoroService.FormatDuration(Kokoro.CurrentPositionSeconds) / @KokoroService.FormatDuration(Kokoro.TotalDurationSeconds)
+                        </span>
+                        <button type="button" class="bh-btn bh-btn-primary bh-btn-sm"
+                                disabled="@(!Kokoro.HasExportableWav)"
+                                title="Exportar último áudio sintetizado em arquivo .wav 24 kHz"
+                                @onclick="SaveAudioWavAsync">
+                            Salvar .wav
+                        </button>
+                    </div>
+                    <input type="range"
+                           class="bh-range bh-audio-seek"
+                           min="0"
+                           max="@Math.Max(0.1, Kokoro.TotalDurationSeconds).ToString("0.00", CultureInfo.InvariantCulture)"
+                           step="0.05"
+                           value="@Kokoro.CurrentPositionSeconds.ToString("0.00", CultureInfo.InvariantCulture)"
+                           disabled="@(!Kokoro.HasExportableWav || Kokoro.IsSynthesizing)"
+                           @onchange="OnSeekChanged" />
+                </div>
+            }
+
+            @if (!string.IsNullOrEmpty(Kokoro.LastError))
+            {
+                <div class="bh-alert bh-alert-error bh-voice-mini-alert">@Kokoro.LastError</div>
+            }
+            else if (!string.IsNullOrEmpty(Kokoro.ActiveProgressLabel))
+            {
+                <div class="bh-field-hint">@Kokoro.ActiveProgressLabel</div>
+            }
+        </fieldset>
+
+        <!-- =========================================================
+             COLUNA 3: MODO GLOBAL, VRAM GUARD & LOGS APPEND-ONLY
+             ========================================================= -->
+        <fieldset class="bh-fieldset bh-voice-col">
+            <legend class="bh-legend">Global Windows, VRAM &amp; Logs</legend>
+
+            <div class="bh-toggle-card">
+                <label class="bh-label" for="sw-global-hotkeys">
+                    <span>Atalhos Globais no Windows</span>
+                    @Help("Permite usar Whisper (colar no cursor) e Kokoro (ler texto selecionado) em qualquer app mesmo sem LLM ligada.")
+                </label>
+                <input id="sw-global-hotkeys" type="checkbox" role="switch" class="bh-switch"
+                       @bind="Settings.GlobalHotkeysEnabled" @bind:after="ApplyGlobalHotkeysChange" />
+            </div>
+
+            <div class="bh-voice-subcard">
+                <div class="bh-voice-hotkey-row">
+                    <div>
+                        <div class="bh-label">Atalho Whisper (Ditar / Colar)</div>
+                        <div class="bh-field-hint">@(Hotkeys.IsWhisperHotkeyActive ? "Registrado no Windows" : "Inativo")</div>
+                    </div>
+                    <button type="button" class="bh-btn @( _capturingTarget == "whisper" ? "bh-btn-primary" : "bh-btn-secondary") bh-btn-sm"
+                            @onclick='() => StartCaptureHotkeyAsync("whisper")'>
+                        @(_capturingTarget == "whisper" ? "Pressione teclas..." : Settings.WhisperHotkey.DisplayText)
+                    </button>
+                </div>
+
+                <div class="bh-voice-hotkey-row" style="margin-top: 0.45rem;">
+                    <div>
+                        <div class="bh-label">Atalho Kokoro (Ler Seleção / Parar)</div>
+                        <div class="bh-field-hint">@(Hotkeys.IsKokoroHotkeyActive ? "Registrado no Windows" : "Inativo")</div>
+                    </div>
+                    <button type="button" class="bh-btn @( _capturingTarget == "kokoro" ? "bh-btn-primary" : "bh-btn-secondary") bh-btn-sm"
+                            @onclick='() => StartCaptureHotkeyAsync("kokoro")'>
+                        @(_capturingTarget == "kokoro" ? "Pressione teclas..." : Settings.KokoroHotkey.DisplayText)
+                    </button>
+                </div>
+            </div>
+
+            <div class="bh-toggle-card">
+                <label class="bh-label" for="sw-floating-pill">
+                    <span>Mini-Pílula Flutuante (Auto-Ocultar)</span>
+                    @Help("Aparece enquanto ouve, transcreve ou fala sem roubar foco, e desaparece automaticamente ao concluir.")
+                </label>
+                <input id="sw-floating-pill" type="checkbox" role="switch" class="bh-switch"
+                       @bind="Settings.ShowFloatingPill" @bind:after="SaveQuietly" />
+            </div>
+
+            <div class="bh-toggle-card">
+                <label class="bh-label" for="sw-preserve-clipboard">
+                    <span>Preservar Clipboard (Ctrl+C/V)</span>
+                    @Help("Faz backup e restaura o conteúdo anterior da área de transferência após colar ditado ou ler seleção externa.")
+                </label>
+                <input id="sw-preserve-clipboard" type="checkbox" role="switch" class="bh-switch"
+                       @bind="Settings.PreserveClipboard" @bind:after="SaveQuietly" />
+            </div>
+
+            <div class="bh-toggle-card">
+                <label class="bh-label" for="sw-minimize-tray">
+                    <span>Minimizar p/ Bandeja ao Fechar</span>
+                    @Help("Mantém o BlackHole ativo ao lado do relógio respondendo aos atalhos globais de voz.")
+                </label>
+                <input id="sw-minimize-tray" type="checkbox" role="switch" class="bh-switch"
+                       @bind="Settings.MinimizeToTrayOnClose" @bind:after="SaveQuietly" />
+            </div>
+
+            <div class="bh-voice-subcard">
+                <div class="bh-voice-subhead">
+                    <label for="sw-vram-guard" style="cursor: pointer;">VramGuard (Proteção DDR3/Overspill)</label>
+                    <input id="sw-vram-guard" type="checkbox" role="switch" class="bh-switch"
+                           @bind="Settings.VramGuardEnabled" @bind:after="SaveQuietly" />
+                </div>
+                <div class="bh-field" style="margin-top: 0.35rem;">
+                    <label class="bh-label" for="rng-vram-margin">
+                        <span>Margem Livre Mínima (@Settings.VramSafetyMarginMb MB)</span>
+                        @Help("Evita Overspill para RAM compartilhada via PCIe/DDR3. Em PCs Full AMD seleciona automaticamente a GPU dedicada (RX 6600).")
+                    </label>
+                    <input id="rng-vram-margin" type="range" class="bh-range" min="256" max="3072" step="128"
+                           @bind="Settings.VramSafetyMarginMb" @bind:culture="CultureInfo.InvariantCulture" @bind:event="onchange"
+                           @bind:after="SaveQuietly" />
+                </div>
+                <div class="bh-toggle-card" style="margin-top: 0.35rem;">
+                    <label class="bh-label" for="sw-vram-router">
+                        <span>Aliviar LLM via RouterMode/Admin</span>
+                        @Help("Se VRAM estiver crítica e KoboldCpp estiver com --admin --routermode --usemmap --smartcache, descarrega a LLM temporariamente.")
+                    </label>
+                    <input id="sw-vram-router" type="checkbox" role="switch" class="bh-switch"
+                           @bind="Settings.AllowKoboldRouterSwapOnLowVram" @bind:after="SaveQuietly" />
+                </div>
+            </div>
+
+            <!-- Logs Append-Only Separados -->
+            <div class="bh-voice-subcard bh-voice-logs-card">
+                <div class="bh-voice-subhead">
+                    <div class="bh-voice-log-tabs">
+                        <button type="button" class="bh-preset-chip @(_activeLogTab == "whisper" ? "bh-preset-chip-active" : "")"
+                                @onclick='() => SelectLogTab("whisper")'>Whisper Log</button>
+                        <button type="button" class="bh-preset-chip @(_activeLogTab == "kokoro" ? "bh-preset-chip-active" : "")"
+                                @onclick='() => SelectLogTab("kokoro")'>Kokoro Log</button>
+                    </div>
+                    <button type="button" class="bh-btn bh-btn-secondary bh-btn-sm" @onclick="OpenLogsFolder">Pasta Logs</button>
+                </div>
+
+                <div class="bh-voice-log-list bh-scroll">
+                    @if (_recentLogLines.Count == 0)
+                    {
+                        <div class="bh-field-hint">Nenhum registro append-only salvo ainda neste arquivo.</div>
+                    }
+                    else
+                    {
+                        @foreach (var line in _recentLogLines)
+                        {
+                            <div class="bh-voice-log-line">@line</div>
+                        }
+                    }
+                </div>
+            </div>
+        </fieldset>
+    </div>
+</section>
+
+@code {
+    [Parameter] public EventCallback<StudioView> OnNavigate { get; set; }
+    [Parameter] public EventCallback<string> OnNotify { get; set; }
+
+    private VoiceSettings Settings => VoiceConfig.Settings;
+    private bool IsActiveWhisperEphemeral => Settings.ActiveWhisperMemoryMode == VoiceMemoryMode.Ephemeral;
+    private bool IsKokoroEphemeral => Settings.KokoroMemoryMode == VoiceMemoryMode.Ephemeral;
+    private int MixPercentA => (int)Math.Round(Settings.KokoroVoiceMixRatioA * 100);
+
+    private GpuVramSnapshot _vram = null!;
+    private IReadOnlyList<string> _whisperModels = [];
+    private IReadOnlyList<string> _kokoroModels = [];
+    private IReadOnlyList<string> _voices = [];
+    private IReadOnlyList<AudioDeviceOption> _inputDevices = [];
+    private IReadOnlyList<AudioDeviceOption> _outputDevices = [];
+    private IReadOnlyList<string> _recentLogLines = [];
+
+    private string _activeLogTab = "whisper";
+    private string _ttsTestText = "Olá! Esta é a síntese de voz local do Projeto BlackHole, rodando com áudio limpo e natural em português brasileiro.";
+    private string _customMixName = "pm_sabio_br";
+    private string? _capturingTarget;
+    private bool _busyWhisper;
+    private bool _busyKokoro;
+    private DotNetObjectReference<VoiceSection>? _dotNetRef;
+
+    protected override void OnInitialized()
+    {
+        _vram = VramGuard.ReadSnapshot(Settings.WhisperGpuDevice);
+        RefreshDeviceAndModelLists();
+        ReloadLogPreview();
+
+        Whisper.OnStateChanged += HandleExternalStateChanged;
+        Kokoro.OnStateChanged += HandleExternalStateChanged;
+        Hotkeys.OnStatusChanged += HandleExternalStateChanged;
+        VramGuard.OnSnapshotUpdated += HandleVramUpdated;
+        HistoryLogger.OnHistoryUpdated += HandleHistoryUpdated;
+    }
+
+    private void RefreshDeviceAndModelLists()
+    {
+        _whisperModels = VoiceConfig.ScanWhisperModels();
+        _kokoroModels = VoiceConfig.ScanKokoroModels();
+        _voices = Kokoro.GetAvailableVoices();
+        _inputDevices = Whisper.GetInputDevices();
+        _outputDevices = Kokoro.GetOutputDevices();
+    }
+
+    private void RefreshAll()
+    {
+        _vram = VramGuard.ReadSnapshot(Settings.WhisperGpuDevice);
+        RefreshDeviceAndModelLists();
+        ReloadLogPreview();
+        StateHasChanged();
+    }
+
+    private async Task SaveSettingsAsync()
+    {
+        VoiceConfig.Save();
+        Hotkeys.RefreshRegistrations();
+        await OnNotify.InvokeAsync("Perfil de Voz salvo em Config/voice-settings.json.");
+    }
+
+    private void SaveQuietly() => VoiceConfig.Save();
+
+    private void OnVolumeChanged()
+    {
+        Kokoro.UpdateLiveVolume(Settings.OutputVolume);
+        VoiceConfig.Save();
+    }
+
+    private void ApplyGlobalHotkeysChange()
+    {
+        VoiceConfig.Save();
+        Hotkeys.RefreshRegistrations();
+    }
+
+    private async Task OnWhisperProfileOrModeChangedAsync()
+    {
+        VoiceConfig.Save();
+        if (Whisper.IsModelLoaded &&
+            (IsActiveWhisperEphemeral || Whisper.LoadedProfile != Settings.ActiveWhisperProfile))
+        {
+            await Whisper.UnloadModelAsync();
+            _vram = VramGuard.ReadSnapshot(Settings.WhisperGpuDevice);
+        }
+    }
+
+    private async Task OnKokoroModeChangedAsync()
+    {
+        VoiceConfig.Save();
+        if (Kokoro.IsModelLoaded && IsKokoroEphemeral)
+        {
+            await Kokoro.UnloadModelAsync();
+        }
+    }
+
+    private async Task PickWhisperModelAsync(WhisperProfileKind profile)
+    {
+        var picked = await Dialogs.PickOpenFileAsync(
+            "Selecionar modelo Whisper (.bin)",
+            "Modelos Whisper GGML/GGUF (*.bin;*.gguf)|*.bin;*.gguf|Todos (*.*)|*.*",
+            VoiceConfig.ModelsDirectory);
+
+        if (string.IsNullOrWhiteSpace(picked)) return;
+
+        var rel = VoiceConfig.ToWorkspaceRelativeIfInside(picked);
+        if (profile == WhisperProfileKind.SmallFast)
+            Settings.WhisperSmallModelPath = rel;
+        else
+            Settings.WhisperLargeTurboModelPath = rel;
+
+        RefreshDeviceAndModelLists();
+        VoiceConfig.Save();
+    }
+
+    private async Task PickKokoroModelAsync()
+    {
+        var picked = await Dialogs.PickOpenFileAsync(
+            "Selecionar modelo Kokoro FP32 (.onnx)",
+            "Modelos ONNX (*.onnx)|*.onnx|Todos (*.*)|*.*",
+            VoiceConfig.ModelsDirectory);
+
+        if (string.IsNullOrWhiteSpace(picked)) return;
+
+        Settings.KokoroModelPath = VoiceConfig.ToWorkspaceRelativeIfInside(picked);
+        RefreshDeviceAndModelLists();
+        VoiceConfig.Save();
+    }
+
+    private async Task PreloadWhisperAsync()
+    {
+        _busyWhisper = true;
+        StateHasChanged();
+        try
+        {
+            VoiceConfig.Save();
+            var (_, msg) = await Whisper.PreloadActiveModelAsync();
+            await OnNotify.InvokeAsync(msg);
+        }
+        finally
+        {
+            _busyWhisper = false;
+            _vram = VramGuard.ReadSnapshot(Settings.WhisperGpuDevice);
+            StateHasChanged();
+        }
+    }
+
+    private async Task UnloadWhisperAsync()
+    {
+        await Whisper.UnloadModelAsync();
+        _vram = VramGuard.ReadSnapshot(Settings.WhisperGpuDevice);
+        await OnNotify.InvokeAsync("Whisper descarregado da VRAM.");
+    }
+
+    private async Task ToggleTestDictationAsync()
+    {
+        if (!Whisper.IsRecording)
+        {
+            VoiceConfig.Save();
+            Whisper.StartRecording("TesteVoz");
+        }
+        else
+        {
+            var (ok, text, err) = await Whisper.StopRecordingAndTranscribeAsync();
+            if (!ok && !string.IsNullOrEmpty(err))
+                await OnNotify.InvokeAsync(err);
+            else if (ok)
+                await OnNotify.InvokeAsync($"Transcrito ({text.Length} chars).");
+        }
+    }
+
+    private async Task PreloadKokoroAsync()
+    {
+        _busyKokoro = true;
+        StateHasChanged();
+        try
+        {
+            VoiceConfig.Save();
+            var (_, msg) = await Kokoro.PreloadModelAsync();
+            await OnNotify.InvokeAsync(msg);
+        }
+        finally
+        {
+            _busyKokoro = false;
+            _vram = VramGuard.ReadSnapshot(Settings.WhisperGpuDevice);
+            StateHasChanged();
+        }
+    }
+
+    private async Task UnloadKokoroAsync()
+    {
+        await Kokoro.UnloadModelAsync();
+        await OnNotify.InvokeAsync("Kokoro descarregado da memória.");
+    }
+
+    private async Task DownloadKokoroFp32Async()
+    {
+        var (_, msg) = await Kokoro.DownloadOfficialFp32ModelAsync();
+        RefreshDeviceAndModelLists();
+        await OnNotify.InvokeAsync(msg);
+    }
+
+    private async Task SaveMixedVoiceAsync()
+    {
+        VoiceConfig.Save();
+        var (ok, msg, created) = Kokoro.SaveCurrentVoiceMix(_customMixName);
+        if (ok && !string.IsNullOrEmpty(created))
+        {
+            RefreshDeviceAndModelLists();
+            Settings.KokoroVoiceName = created;
+            VoiceConfig.Save();
+        }
+        await OnNotify.InvokeAsync(msg);
+    }
+
+    private async Task TestKokoroSpeakAsync()
+    {
+        VoiceConfig.Save();
+        var (ok, err) = await Kokoro.SpeakAsync(_ttsTestText, "TesteVoz");
+        if (!ok && !string.IsNullOrEmpty(err))
+        {
+            await OnNotify.InvokeAsync(err);
+        }
+    }
+
+    private void OnSeekChanged(ChangeEventArgs e)
+    {
+        if (double.TryParse(e.Value?.ToString(), CultureInfo.InvariantCulture, out var seconds))
+        {
+            Kokoro.SeekTo(seconds);
+        }
+    }
+
+    private async Task SaveAudioWavAsync()
+    {
+        var defaultFile = $"blackhole_kokoro_{DateTime.Now:yyyyMMdd_HHmmss}.wav";
+        var path = await Dialogs.PickSaveFileAsync(
+            "Salvar áudio sintetizado (.wav)",
+            "Áudio WAV 24kHz (*.wav)|*.wav",
+            defaultFile,
+            VoiceConfig.LogsDirectory);
+
+        if (string.IsNullOrWhiteSpace(path)) return;
+
+        var ok = Kokoro.ExportLastAudioToWav(path);
+        await OnNotify.InvokeAsync(ok
+            ? $"Áudio salvo em {Path.GetFileName(path)}."
+            : "Nenhum áudio sintetizado disponível para exportar.");
+    }
+
+    private async Task StartCaptureHotkeyAsync(string target)
+    {
+        _dotNetRef ??= DotNetObjectReference.Create(this);
+        _capturingTarget = target;
+        await JS.InvokeVoidAsync("blackHoleUi.startHotkeyCapture", _dotNetRef, target);
+    }
+
+    [JSInvokable]
+    public async Task OnHotkeyCaptured(string target, bool ctrl, bool alt, bool shift, int vk, string label)
+    {
+        var binding = target == "whisper" ? Settings.WhisperHotkey : Settings.KokoroHotkey;
+        binding.Ctrl = ctrl;
+        binding.Alt = alt;
+        binding.Shift = shift;
+        binding.Win = false;
+        binding.VirtualKey = (uint)vk;
+        binding.KeyLabel = label;
+
+        _capturingTarget = null;
+        VoiceConfig.Save();
+        Hotkeys.RefreshRegistrations();
+        await OnNotify.InvokeAsync($"Atalho atualizado: {binding.DisplayText}");
+        await InvokeAsync(StateHasChanged);
+    }
+
+    [JSInvokable]
+    public async Task OnHotkeyCaptureCancelled()
+    {
+        _capturingTarget = null;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private void SelectLogTab(string tab)
+    {
+        _activeLogTab = tab;
+        ReloadLogPreview();
+    }
+
+    private void ReloadLogPreview()
+    {
+        var path = _activeLogTab == "whisper"
+            ? Settings.WhisperHistoryLogPath
+            : Settings.KokoroHistoryLogPath;
+        _recentLogLines = HistoryLogger.ReadRecentLines(path, maxLines: 20);
+    }
+
+    private void OpenLogsFolder()
+    {
+        try
+        {
+            Directory.CreateDirectory(VoiceConfig.LogsDirectory);
+            Process.Start(new ProcessStartInfo("explorer.exe", VoiceConfig.LogsDirectory) { UseShellExecute = true });
+        }
+        catch
+        {
+        }
+    }
+
+    private static string FormatVoiceLabel(string voice) => voice switch
+    {
+        "pf_dora" => "pf_dora (PT-BR Feminina)",
+        "pm_alex" => "pm_alex (PT-BR Masculina)",
+        "pm_santa" => "pm_santa (PT-BR Grave)",
+        _ => voice
+    };
+
+    private static RenderFragment Help(string tip) => builder =>
+    {
+        builder.OpenElement(0, "button");
+        builder.AddAttribute(1, "type", "button");
+        builder.AddAttribute(2, "class", "bh-help-tip");
+        builder.AddAttribute(3, "data-tip", tip);
+        builder.AddAttribute(4, "aria-label", tip);
+        builder.AddContent(5, "?");
+        builder.CloseElement();
+    };
+
+    private void HandleExternalStateChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private void HandleVramUpdated()
+    {
+        _vram = VramGuard.LastSnapshot;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void HandleHistoryUpdated()
+    {
+        ReloadLogPreview();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Whisper.OnStateChanged -= HandleExternalStateChanged;
+        Kokoro.OnStateChanged -= HandleExternalStateChanged;
+        Hotkeys.OnStatusChanged -= HandleExternalStateChanged;
+        VramGuard.OnSnapshotUpdated -= HandleVramUpdated;
+        HistoryLogger.OnHistoryUpdated -= HandleHistoryUpdated;
+
+        try
+        {
+            await JS.InvokeVoidAsync("blackHoleUi.stopHotkeyCapture");
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+
+        _dotNetRef?.Dispose();
+    }
+}

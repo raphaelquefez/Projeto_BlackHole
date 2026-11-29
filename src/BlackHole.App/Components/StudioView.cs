@@ -5,5 +5,6 @@ public enum StudioView
     Entry,
     Konfig,
     Chat,
+    Voz,
     Telemetria
 }
